@@ -22,13 +22,13 @@ fn put_varint(mut value: u32, out: &mut Vec<u8>) {
 }
 async fn send_message<M: Message>(stream: &mut TcpStream, id: u8, message: &M) -> Result<(), String> {
     let payload = message.encode_to_vec();
-    let mut body = Vec::with_capacity(payload.len() + 1);
-    body.push(id);
-    body.extend_from_slice(&payload);
-    let mut frame = Vec::with_capacity(body.len() + 6);
-    frame.push(0x00); // plaintext connection preamble
-    put_varint(body.len() as u32, &mut frame);
-    frame.extend_from_slice(&body);
+    let mut frame = Vec::with_capacity(payload.len() + 6);
+    // ESPHome plaintext framing: indicator, protobuf payload length, message type, payload.
+    // The length excludes the message-type varint.
+    frame.push(0x00);
+    put_varint(payload.len() as u32, &mut frame);
+    put_varint(id as u32, &mut frame);
+    frame.extend_from_slice(&payload);
     stream.write_all(&frame).await.map_err(|e| format!("Kunne ikke sende ESPHome-besked: {e}"))?;
     stream.flush().await.map_err(|e| format!("Kunne ikke sende ESPHome-besked: {e}"))
 }
@@ -55,12 +55,14 @@ async fn read_message(stream: &mut TcpStream) -> Result<(u8, Vec<u8>), String> {
     let len = timeout(Duration::from_secs(8), read_varint(stream)).await
         .map_err(|_| "Timeout ved læsning af ESPHome-pakkelængde".to_string())??;
     if len == 0 || len > 8 * 1024 * 1024 { return Err(format!("Ugyldig ESPHome-pakkelængde: {len}")); }
-    let mut body = vec![0u8; len];
-    timeout(Duration::from_secs(8), stream.read_exact(&mut body)).await
+    let id = timeout(Duration::from_secs(8), read_varint(stream)).await
+        .map_err(|_| "Timeout ved læsning af ESPHome-beskedtype".to_string())??;
+    if id > u8::MAX as usize { return Err(format!("Ukendt ESPHome-beskedtype: {id}")); }
+    let mut payload = vec![0u8; len];
+    timeout(Duration::from_secs(8), stream.read_exact(&mut payload)).await
         .map_err(|_| "Timeout ved læsning af ESPHome-pakke".to_string())?
         .map_err(|e| format!("Kunne ikke læse ESPHome-pakke: {e}"))?;
-    let id = body[0];
-    Ok((id, body[1..].to_vec()))
+    Ok((id as u8, payload))
 }
 async fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
     let address = format!("{host}:{port}");
