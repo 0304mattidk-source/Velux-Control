@@ -1,3 +1,67 @@
+component BlindCard inherits Rectangle {
+    in property <string> blind_name;
+    in-out property <int> position: 50;
+    callback position_changed(int);
+    callback open_clicked();
+    callback close_clicked();
+    callback stop_clicked();
+
+    background: #ffffff;
+    border-radius: 17px;
+    border-width: 1px; border-color: #e1e5ea;
+
+    Text {
+        x: 14px; y: 12px;
+        text: root.blind_name;
+        color: #202630; font-size: 17px; font-weight: 700;
+    }
+    Text {
+        x: 14px; y: 38px;
+        text: root.position + "% åbent";
+        color: #687383; font-size: 13px;
+    }
+
+    Rectangle {
+        x: 24px; y: 72px; width: 164px; height: 184px;
+        background: #dce8f1; border-radius: 6px;
+        border-width: 5px; border-color: #657587;
+        Rectangle {
+            x: 5px; y: 5px;
+            width: parent.width - 10px;
+            height: (parent.height - 10px) * (100 - root.position) / 100;
+            background: #aeb9c5; border-radius: 2px;
+            for fold in 7 : Rectangle {
+                x: 0px; y: (parent.height / 7) * fold;
+                width: parent.width; height: 2px; background: #8794a2;
+            }
+        }
+        Rectangle {
+            x: 0px; y: 0px; width: parent.width; height: 7px;
+            background: #526273; border-radius: 3px;
+        }
+    }
+
+    Text { x: 213px; y: 73px; text: "ÅBN"; color: #7b8592; font-size: 10px; }
+    Slider {
+        x: 240px; y: 93px; width: 34px; height: 160px;
+        orientation: vertical;
+        minimum: 0; maximum: 100; value: root.position;
+        changed(value) => {
+            root.position = round(value);
+            root.position_changed(round(value));
+        }
+    }
+    Text { x: 213px; y: 258px; text: "LUK"; color: #7b8592; font-size: 10px; }
+
+    HorizontalLayout {
+        x: 12px; y: 278px; width: parent.width - 24px; height: 30px; spacing: 6px;
+        Button { text: "Åbn"; clicked => { root.open_clicked(); } }
+        Button { text: "Stop"; clicked => { root.stop_clicked(); } }
+        Button { text: "Luk"; clicked => { root.close_clicked(); } }
+    }
+}
+
+
 import { Button, Slider, LineEdit } from "std-widgets.slint";
 
 export component MainWindow inherits Window {
@@ -128,68 +192,5 @@ export component MainWindow inherits Window {
             Button { text: "Enheder"; clicked => { root.page = 2; } }
             Button { text: "Opsætning"; clicked => { root.page = 3; } }
         }
-    }
-}
-
-component BlindCard inherits Rectangle {
-    in property <string> blind_name;
-    in-out property <int> position: 50;
-    callback position_changed(int);
-    callback open_clicked();
-    callback close_clicked();
-    callback stop_clicked();
-
-    background: #ffffff;
-    border-radius: 17px;
-    border-width: 1px; border-color: #e1e5ea;
-
-    Text {
-        x: 14px; y: 12px;
-        text: root.blind_name;
-        color: #202630; font-size: 17px; font-weight: 700;
-    }
-    Text {
-        x: 14px; y: 38px;
-        text: root.position + "% åbent";
-        color: #687383; font-size: 13px;
-    }
-
-    Rectangle {
-        x: 24px; y: 72px; width: 164px; height: 184px;
-        background: #dce8f1; border-radius: 6px;
-        border-width: 5px; border-color: #657587;
-        Rectangle {
-            x: 5px; y: 5px;
-            width: parent.width - 10px;
-            height: (parent.height - 10px) * (100 - root.position) / 100;
-            background: #aeb9c5; border-radius: 2px;
-            for fold in 7 : Rectangle {
-                x: 0px; y: (parent.height / 7) * fold;
-                width: parent.width; height: 2px; background: #8794a2;
-            }
-        }
-        Rectangle {
-            x: 0px; y: 0px; width: parent.width; height: 7px;
-            background: #526273; border-radius: 3px;
-        }
-    }
-
-    Text { x: 213px; y: 73px; text: "ÅBN"; color: #7b8592; font-size: 10px; }
-    Slider {
-        x: 240px; y: 93px; width: 34px; height: 160px;
-        orientation: vertical;
-        minimum: 0; maximum: 100; value: root.position;
-        changed(value) => {
-            root.position = round(value);
-            root.position_changed(round(value));
-        }
-    }
-    Text { x: 213px; y: 258px; text: "LUK"; color: #7b8592; font-size: 10px; }
-
-    HorizontalLayout {
-        x: 12px; y: 278px; width: parent.width - 24px; height: 30px; spacing: 6px;
-        Button { text: "Åbn"; clicked => { root.open_clicked(); } }
-        Button { text: "Stop"; clicked => { root.stop_clicked(); } }
-        Button { text: "Luk"; clicked => { root.close_clicked(); } }
     }
 }
