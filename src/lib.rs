@@ -92,15 +92,17 @@ fn run_app() {
 
         let weak_ui_connected = weak_ui.clone();
         let weak_ui_disconnected = weak_ui.clone();
+        let display_host = host_string.clone();
         runtime_for_connect.spawn(async move {
             let result = esphome::connect_and_monitor(
                 &host_string,
                 port_number,
                 move || {
+                    let display_host = display_host.clone();
                     let _ = slint::invoke_from_event_loop(move || {
                         if let Some(ui) = weak_ui_connected.upgrade() {
                             ui.set_connection_status(
-                                format!("Forbundet til {host_string}:{port_number}").into()
+                                format!("Forbundet til {display_host}:{port_number}").into()
                             );
                         }
                     });
