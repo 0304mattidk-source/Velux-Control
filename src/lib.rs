@@ -183,12 +183,71 @@ fn run_app(platform_app: Option<PlatformApp>) {
     ui.on_check_updates(move || { check(); });
     let weak_dismiss = ui.as_weak();
     ui.on_dismiss_update(move || { if let Some(ui) = weak_dismiss.upgrade() { ui.set_show_update_popup(false); } });
+    let runtime_download = runtime.clone();
     let weak_download = ui.as_weak();
     ui.on_download_update(move || {
-        if let Some(ui) = weak_download.upgrade() {
-            let url = ui.get_download_url().to_string();
-            ui.set_update_status(format!("Downloadlink: {url} — åbn linket i browseren for at hente APK-filen.").into());
-        }
+        let weak = weak_download.clone();
+        let url = match weak.upgrade() {
+            Some(ui) => {
+                let url = ui.get_download_url().to_string();
+                ui.set_update_installing(true);
+                ui.set_show_advanced(false);
+                ui.set_update_progress(0);
+                ui.set_update_phase("Forbereder download…".into());
+                ui.set_update_log("Starter opdateringsdownload…".into());
+                url
+            }
+            None => return,
+        };
+        runtime_download.spawn(async move {
+            use std::io::Write;
+            let result: Result<(u64, std::path::PathBuf), String> = async {
+                let client = reqwest::Client::builder().user_agent("Velux-Control-Android").timeout(std::time::Duration::from_secs(90)).build()
+                    .map_err(|e| format!("Kunne ikke starte download: {e}"))?;
+                let mut response = client.get(&url).send().await.map_err(|e| format!("Download fejlede: {e}"))?;
+                if !response.status().is_success() { return Err(format!("Downloadserver svarede HTTP {}", response.status())); }
+                let total = response.content_length().unwrap_or(0);
+                let path = std::env::temp_dir().join("Velux-Control-update.apk");
+                let mut file = std::fs::File::create(&path).map_err(|e| format!("Kunne ikke oprette APK-fil: {e}"))?;
+                let mut received = 0u64;
+                let mut last_percent = 0i32;
+                while let Some(chunk) = response.chunk().await.map_err(|e| format!("Download afbrudt: {e}"))? {
+                    file.write_all(&chunk).map_err(|e| format!("Kunne ikke gemme APK: {e}"))?;
+                    received += chunk.len() as u64;
+                    if total > 0 {
+                        let percent = ((received.saturating_mul(100) / total).min(100)) as i32;
+                        if percent != last_percent {
+                            last_percent = percent;
+                            let weak_ui = weak.clone();
+                            let _ = slint::invoke_from_event_loop(move || if let Some(ui) = weak_ui.upgrade() {
+                                ui.set_update_progress(percent);
+                                ui.set_update_phase("Downloader opdatering…".into());
+                                ui.set_update_log(format!("Downloading… {}%", percent).into());
+                            });
+                        }
+                    }
+                }
+                file.sync_all().map_err(|e| format!("Kunne ikke færdiggøre APK-filen: {e}"))?;
+                if received == 0 { return Err("Downloadet var tomt.".into()); }
+                Ok((received, path))
+            }.await;
+            let weak_ui = weak.clone();
+            let _ = slint::invoke_from_event_loop(move || if let Some(ui) = weak_ui.upgrade() {
+                match result {
+                    Ok((bytes, path)) => {
+                        ui.set_update_progress(100);
+                        ui.set_update_phase("Download færdig".into());
+                        ui.set_update_log(format!("Download færdig. {} bytes gemt i {}. Android-installation skal åbnes separat.", bytes, path.display()).into());
+                        ui.set_update_status("APK hentet. Installationen er endnu ikke startet.".into());
+                    }
+                    Err(error) => {
+                        ui.set_update_phase("Download fejlede".into());
+                        ui.set_update_log(error.clone().into());
+                        ui.set_update_status(error.into());
+                    }
+                }
+            });
+        });
     });
     startup_check();
 
