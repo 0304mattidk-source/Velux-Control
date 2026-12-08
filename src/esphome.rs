@@ -52,7 +52,6 @@ async fn connect(host: &str, port: u16) -> Result<(esphome_native_api::Connectio
         .map_err(|e| format!("Kunne ikke færdiggøre ESPHome HelloRequest: {e}"))?;
 
     let connection = api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
-    let connection = api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
     let tx = connection.sender();
     let mut rx = connection.receiver();
 
