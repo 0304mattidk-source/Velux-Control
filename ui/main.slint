@@ -1,4 +1,4 @@
-import { Button, Slider, LineEdit, ProgressIndicator } from "std-widgets.slint";
+import { Button, Slider, LineEdit, Spinner } from "std-widgets.slint";
 
 component VCButton inherits Rectangle {
     in property <string> label;
@@ -197,7 +197,7 @@ export component MainWindow inherits Window {
                     HorizontalLayout {
                         spacing: 9px;
                         VCButton { width: 190px; label: root.update_checking ? "Søger..." : "Søg efter opdateringer"; primary: true; clicked => { if !root.update_checking { root.check_updates(); } } }
-                        if root.update_checking : ProgressIndicator { width: 24px; height: 24px; }
+                        if root.update_checking : Spinner { width: 26px; height: 26px; indeterminate: true; }
                     }
                 }
             }
