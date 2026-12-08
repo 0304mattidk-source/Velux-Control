@@ -20,14 +20,12 @@ fn put_varint(mut value: u32, out: &mut Vec<u8>) {
     while value >= 0x80 { out.push((value as u8) | 0x80); value >>= 7; }
     out.push(value as u8);
 }
-async fn send_message<M: Message>(stream: &mut TcpStream, id: u8, message: &M) -> Result<(), String> {
+async fn send_message<M: Message>(stream: &mut TcpStream, id: u32, message: &M) -> Result<(), String> {
     let payload = message.encode_to_vec();
     let mut frame = Vec::with_capacity(payload.len() + 6);
-    // ESPHome plaintext framing: indicator, protobuf payload length, message type, payload.
-    // The length excludes the message-type varint.
     frame.push(0x00);
-    put_varint(payload.len() as u32, &mut frame);
-    put_varint(id as u32, &mut frame);
+    put_varint(payload.len() as u32, &mut frame); // Payload size excludes message type
+    put_varint(id, &mut frame); // Message type is a separate varint
     frame.extend_from_slice(&payload);
     stream.write_all(&frame).await.map_err(|e| format!("Kunne ikke sende ESPHome-besked: {e}"))?;
     stream.flush().await.map_err(|e| format!("Kunne ikke sende ESPHome-besked: {e}"))
@@ -43,25 +41,33 @@ async fn read_varint(stream: &mut TcpStream) -> Result<usize, String> {
 }
 async fn read_message(stream: &mut TcpStream) -> Result<(u8, Vec<u8>), String> {
     let marker = timeout(Duration::from_secs(8), stream.read_u8()).await
-        .map_err(|_| "Timeout: ESP32 sendte ikke ESPHome-preamble inden for 8 sekunder.".to_string())?
+        .map_err(|_| "Timeout: ESP32 sendte ikke svar på ESPHome-protokollen.".to_string())?
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::UnexpectedEof {
-                "ESP32 lukkede forbindelsen, før ESPHome-preamble blev modtaget. Kontrollér IP-adressen, port 6053 og at ESPHome Native API er aktiveret. Hvis API-kryptering er slået til på ESP32, skal appen bruge den tilhørende krypteringsnøgle.".to_string()
+                "ESP32 lukkede forbindelsen, før et ESPHome-svar blev modtaget. Kontrollér API-porten og ESPHome Native API.".to_string()
             } else {
-                format!("Kunne ikke læse ESPHome-preamble: {e}")
+                format!("Kunne ikke læse ESPHome-protokolmarkør: {e}")
             }
         })?;
-    if marker != 0 { return Err(format!("ESP32 bruger krypteret API (preamble {marker}); appen forventer ukrypteret API.")); }
+    if marker != 0 {
+        return Err(format!("ESP32 svarede med protokolmarkør 0x{marker:02X}. Appen understøtter endnu kun ukrypteret ESPHome API; hvis API-kryptering er aktiveret, kræves Noise-kryptering og API-nøglen."));
+    }
+
+    // Plaintext frame: indicator, payload-size varint, message-type varint, payload.
     let len = timeout(Duration::from_secs(8), read_varint(stream)).await
-        .map_err(|_| "Timeout ved læsning af ESPHome-pakkelængde".to_string())??;
-    if len == 0 || len > 8 * 1024 * 1024 { return Err(format!("Ugyldig ESPHome-pakkelængde: {len}")); }
+        .map_err(|_| "Timeout ved læsning af ESPHome-pakkelængde.".to_string())??;
+    if len > 8 * 1024 * 1024 {
+        return Err(format!("Ugyldig ESPHome-pakkelængde: {len}"));
+    }
     let id = timeout(Duration::from_secs(8), read_varint(stream)).await
-        .map_err(|_| "Timeout ved læsning af ESPHome-beskedtype".to_string())??;
-    if id > u8::MAX as usize { return Err(format!("Ukendt ESPHome-beskedtype: {id}")); }
+        .map_err(|_| "Timeout ved læsning af ESPHome-beskedtype.".to_string())??;
+    if id > u8::MAX as usize {
+        return Err(format!("ESPHome-beskedtypen understøttes ikke: {id}"));
+    }
     let mut payload = vec![0u8; len];
     timeout(Duration::from_secs(8), stream.read_exact(&mut payload)).await
-        .map_err(|_| "Timeout ved læsning af ESPHome-pakke".to_string())?
-        .map_err(|e| format!("Kunne ikke læse ESPHome-pakke: {e}"))?;
+        .map_err(|_| "Timeout ved læsning af ESPHome-beskedens indhold.".to_string())?
+        .map_err(|e| format!("Kunne ikke læse ESPHome-beskedens indhold: {e}"))?;
     Ok((id as u8, payload))
 }
 async fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
@@ -78,14 +84,16 @@ async fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
         outgoing_connection_target: false,
     }).await?;
 
-    let (id, payload) = read_message(&mut stream).await?;
+    let (id, payload) = read_message(&mut stream).await
+        .map_err(|e| format!("ESPHome Hello-handshake fejlede: {e}"))?;
     if id != 2 { return Err(format!("Forventede HelloResponse (type 2), men ESP32 sendte type {id}.")); }
     let hello = HelloResponse::decode(payload.as_slice()).map_err(|e| format!("Kunne ikke læse HelloResponse: {e}"))?;
     if hello.api_version_major != 1 { return Err(format!("ESPHome API-version understøttes ikke: {}.{}", hello.api_version_major, hello.api_version_minor)); }
 
     send_message(&mut stream, 9, &DeviceInfoRequest {}).await?;
     loop {
-        let (id, payload) = read_message(&mut stream).await?;
+        let (id, payload) = read_message(&mut stream).await
+            .map_err(|e| format!("ESPHome svarede ikke på DeviceInfoRequest: {e}"))?;
         if id == 10 {
             let _info = DeviceInfoResponse::decode(payload.as_slice()).map_err(|e| format!("Kunne ikke læse DeviceInfoResponse: {e}"))?;
             break;
