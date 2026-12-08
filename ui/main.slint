@@ -87,6 +87,11 @@ export component MainWindow inherits Window {
     in-out property <string> release_notes: "";
     in-out property <string> download_url: "";
     in-out property <bool> show_update_popup: false;
+    in-out property <bool> update_installing: false;
+    in-out property <bool> show_advanced: false;
+    in-out property <int> update_progress: 0;
+    in-out property <string> update_phase: "Klar til opdatering";
+    in-out property <string> update_log: "";
     in-out property <string> app_version: "Version";
     in-out property <string> connection_status: "Ikke testet";
     in-out property <string> esp_host: "192.168.0.16";
@@ -194,23 +199,41 @@ export component MainWindow inherits Window {
         }
     }
     if root.show_update_popup : Rectangle {
-        x: 18px; y: root.safe-area-insets.top + 105px; width: parent.width - 36px; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 220px;
-        background: #17263bed; border-radius: 28px; border-width: 1px; border-color: #ffffff;
-        Rectangle {
-            x: 10px; y: 10px; width: parent.width - 20px; height: parent.height - 20px;
-            background: #f7f9fc; border-radius: 22px;
-            VerticalLayout {
-                padding: 18px; spacing: 10px;
-                Text { text: "Ny opdatering"; color: #17263b; font-size: 22px; font-weight: 800; }
-                Text { text: root.latest_version; color: #58708d; font-size: 15px; font-weight: 700; }
-                Text { text: "Dette er nyt"; color: #273951; font-size: 14px; font-weight: 700; }
-                Flickable {
-                    width: parent.width; height: parent.height - 160px; content-width: self.width; content-height: 700px;
-                    Text { width: parent.width; text: root.release_notes; color: #53647b; font-size: 12px; wrap: word-wrap; }
-                }
-                Button { text: "Download og installer"; clicked => { root.download_update(); } }
-                Button { text: "Senere"; clicked => { root.dismiss_update(); } }
+        x: 20px; y: (parent.height - 430px) / 2; width: parent.width - 40px; height: 430px;
+        background: #eaf2f8e8; border-radius: 30px; border-width: 0px;
+        drop-shadow-color: #15263a28; drop-shadow-blur: 30px; drop-shadow-offset-y: 10px;
+        VerticalLayout {
+            padding: 22px; spacing: 11px;
+            Text { text: "Ny opdatering"; color: #17263b; font-size: 23px; font-weight: 800; }
+            Text { text: root.latest_version; color: #647991; font-size: 14px; font-weight: 700; }
+            if !root.update_installing : Text { text: "Dette er nyt"; color: #273951; font-size: 13px; font-weight: 700; }
+            if !root.update_installing : Flickable {
+                width: parent.width; height: 170px; content-width: self.width; content-height: 500px;
+                Text { width: parent.width; text: root.release_notes; color: #53647b; font-size: 12px; wrap: word-wrap; }
             }
+            if root.update_installing : Rectangle {
+                width: parent.width; height: 9px; background: #cbd6e3; border-radius: 5px;
+                Rectangle { x: 0px; y: 0px; width: (parent.width * root.update_progress) / 100; height: parent.height; background: #668bb8; border-radius: 5px; }
+            }
+            if root.update_installing : HorizontalLayout {
+                width: parent.width; height: 24px; spacing: 8px;
+                Text { text: root.update_phase; color: #263b55; font-size: 13px; }
+                Text { text: root.update_progress + "%"; color: #263b55; font-size: 13px; font-weight: 700; horizontal-alignment: right; }
+            }
+            if root.update_installing : Rectangle {
+                width: parent.width; height: 28px; background: #ffffff70; border-radius: 10px;
+                Text { x: 8px; y: 5px; text: root.show_advanced ? "⌄ Advanced" : "› Advanced"; color: #526984; font-size: 12px; font-weight: 700; }
+                TouchArea { clicked => { root.show_advanced = !root.show_advanced; } }
+            }
+            if root.update_installing && root.show_advanced : Flickable {
+                width: parent.width; height: 125px; content-width: self.width; content-height: 500px;
+                Rectangle { width: parent.width; height: 500px; background: #17263b0d; border-radius: 10px;
+                    Text { x: 9px; y: 8px; width: parent.width - 18px; text: root.update_log; color: #53647b; font-size: 10px; wrap: word-wrap; }
+                }
+            }
+            if !root.update_installing : Button { text: "Installer opdatering"; clicked => { root.download_update(); } }
+            if root.update_installing : Button { text: "Luk"; clicked => { root.dismiss_update(); } }
+            if !root.update_installing : Button { text: "Senere"; clicked => { root.dismiss_update(); } }
         }
     }
     Rectangle {
