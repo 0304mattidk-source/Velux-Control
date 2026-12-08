@@ -243,7 +243,7 @@ export component MainWindow inherits Window {
             Rectangle { width: parent.width - 28px; height: 230px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 8px;
                     Text { text: "ESP32-forbindelse"; color: #273951; font-size: 16px; font-weight: 700; }
-                    VCTextField { text <=> root.esp_host; placeholder: "ESP32 IP-adresse"; }
+                    VCTextField { width: parent.width - 28px; text <=> root.esp_host; placeholder: "ESP32 IP-adresse"; }
                     HorizontalLayout {
                         width: parent.width - 28px; height: 44px; spacing: 9px;
                         VCButton { width: (parent.width - 10px) / 2; label: root.connection_busy ? "Søger..." : "Find gardiner"; primary: true; clicked => { if !root.connection_busy { root.discover_covers(root.esp_host, 6053); } } }
