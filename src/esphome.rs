@@ -1,7 +1,7 @@
 use esphome_native_api::esphomeapi::EspHomeApi;
 use esphome_native_api::parser::ProtoMessage;
 use esphome_native_api::proto::{
-    CoverCommandRequest, CoverStateResponse, DisconnectRequest, ListEntitiesCoverResponse,
+    CoverCommandRequest, CoverStateResponse, DisconnectRequest, HelloResponse, ListEntitiesCoverResponse,
     ListEntitiesDoneResponse, ListEntitiesRequest, SubscribeStatesRequest,
 };
 use tokio::net::TcpStream;
@@ -23,7 +23,7 @@ fn api_client() -> Result<EspHomeApi, String> {
     EspHomeApi::builder().name("Velux Control Android".to_string()).build()
         .map_err(|e| format!("ESPHome API-klient kunne ikke oprettes: {e}"))
 }
-async fn connect(host: &str, port: u16) -> Result<esphome_native_api::Connection, String> {
+async fn connect(host: &str, port: u16) -> Result<(esphome_native_api::Connection, tokio::sync::broadcast::Receiver<ProtoMessage>), String> {
     let address = format!("{host}:{port}");
     let mut stream = TcpStream::connect(&address).await.map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
 
@@ -50,11 +50,26 @@ async fn connect(host: &str, port: u16) -> Result<esphome_native_api::Connection
     stream.flush().await
         .map_err(|e| format!("Kunne ikke færdiggøre ESPHome HelloRequest: {e}"))?;
 
-    api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))
+    let connection = api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
+    // The crate starts its transport loops before the ESPHome Hello exchange is
+    // complete. Wait for HelloResponse before sending any entity/state request.
+    let mut rx = connection.receiver();
+    timeout(Duration::from_secs(5), async {
+        loop {
+            match rx.recv().await {
+                Ok(ProtoMessage::HelloResponse(HelloResponse { .. })) => return Ok(()),
+                Ok(ProtoMessage::DisconnectResponse(_)) => return Err("ESP32 afbrød under Hello-handshaket".to_string()),
+                Ok(_) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Err("ESP32 lukkede API-forbindelsen under Hello-handshaket".to_string()),
+            }
+        }
+    }).await.map_err(|_| "Timeout: ESP32 sendte ikke HelloResponse".to_string())??;
+    Ok((connection, rx))
 }
 pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCover>, String> {
-    let connection = connect(host, port).await?;
-    let tx = connection.sender(); let mut rx = connection.receiver();
+    let (connection, mut rx) = connect(host, port).await?;
+    let tx = connection.sender();
     tx.send(ProtoMessage::ListEntitiesRequest(ListEntitiesRequest {})).await
         .map_err(|e| format!("Kunne ikke bede ESP32 om enhedslisten: {e}"))?;
     let mut covers = Vec::new();
