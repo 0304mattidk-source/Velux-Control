@@ -139,7 +139,7 @@ fn run_app(platform_app: Option<PlatformApp>) {
                         refresh_ui(&ui, &store);
                     } });
                 }
-                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(error.into()); } }); }
+                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(true); ui.set_connection_status(error.into()); } }); }
             }
         });
     });
@@ -286,7 +286,7 @@ fn run_app(platform_app: Option<PlatformApp>) {
         if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_status("Forbinder…".into()); }
         runtime_test.spawn(async move {
             match esphome::discover_covers(&host, port as u16).await {
-                Ok(covers) => { let message = format!("Forbundet. Fandt {} cover-enheder.", covers.len()); let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(message.into()); } }); }
+                Ok(covers) => { let message = format!("Forbundet. Fandt {} cover-enheder.", covers.len()); let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_status(message.into()); } }); }
                 Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(true); ui.set_connection_status(format!("Afbrudt: {error}").into()); } }); }
             }
         });
