@@ -118,19 +118,26 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let s = store.clone(); let w = ui.as_weak();
     ui.on_move_group(move |name, direction| { s.move_group(name.as_str(), direction); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
 
-    let runtime_discovery = runtime.clone(); let weak_discovery = ui.as_weak();
+    let runtime_discovery = runtime.clone(); let weak_discovery = ui.as_weak(); let store_discovery = store.clone();
     ui.on_discover_covers(move |host, port| {
-        let host = host.to_string(); let weak = weak_discovery.clone();
+        let host = host.to_string(); let weak = weak_discovery.clone(); let store = store_discovery.clone();
         if let Some(ui) = weak.upgrade() { ui.set_connection_status("Søger efter ESPHome-cover-enheder…".into()); }
         runtime_discovery.spawn(async move {
             match esphome::discover_covers(&host, port as u16).await {
                 Ok(covers) => {
                     let count = covers.len();
-                    let items = covers.into_iter().map(|c| CoverItem {
-                        name: c.name.into(), object_id: c.object_id.into(), key: c.key as i32,
+                    let items = covers.iter().map(|c| CoverItem {
+                        name: c.name.clone().into(), object_id: c.object_id.clone().into(), key: c.key as i32,
                         supports_position: c.supports_position, supports_stop: c.supports_stop,
                     }).collect::<Vec<_>>();
-                    let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_discovered_covers(Rc::new(slint::VecModel::from(items)).into()); ui.set_connection_status(format!("Fandt {count} cover-enheder. Vælg et gardin og tryk Tilknyt.").into()); } });
+                    for cover in &covers {
+                        store.upsert_cover(&cover.name, &host, port as u16, cover.key, &cover.object_id);
+                    }
+                    let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() {
+                        ui.set_discovered_covers(Rc::new(slint::VecModel::from(items)).into());
+                        ui.set_connection_status(format!("Fandt og tilføjede {count} cover-enheder. Du kan ændre navn under Gardiner.").into());
+                        refresh_ui(&ui, &store);
+                    } });
                 }
                 Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(error.into()); } }); }
             }
@@ -143,6 +150,28 @@ fn run_app(platform_app: Option<PlatformApp>) {
         s.add_blind(&name, host.as_str(), 6053);
         s.bind_cover(&name, key.max(0) as u32, object_id.as_str());
         if let Some(ui) = w.upgrade() { ui.set_connection_status(format!("'{name}' er tilknyttet ESPHome-coveret.").into()); refresh_ui(&ui, &s); }
+    });
+
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_remove_group_member(move |blind, group| {
+        s.remove_from_group(blind.as_str(), group.as_str());
+        if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); }
+    });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_rename_blind(move |old_name, new_name| {
+        let result = s.rename_blind(old_name.as_str(), new_name.as_str());
+        if let Some(ui) = w.upgrade() {
+            ui.set_connection_status(result.err().unwrap_or_else(|| "Gardinnets navn er ændret.".into()).into());
+            refresh_ui(&ui, &s);
+        }
+    });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_rename_group(move |old_name, new_name| {
+        let result = s.rename_group(old_name.as_str(), new_name.as_str());
+        if let Some(ui) = w.upgrade() {
+            ui.set_connection_status(result.err().unwrap_or_else(|| "Gruppens navn er ændret.".into()).into());
+            refresh_ui(&ui, &s);
+        }
     });
 
     let runtime_updates = runtime.clone(); let weak_updates = ui.as_weak();
