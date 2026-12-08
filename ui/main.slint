@@ -185,7 +185,7 @@ export component MainWindow inherits Window {
         }
     }
     if root.page == 3 : Flickable {
-        x: 0px; y: root.safe-area-insets.top + 76px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 160px;
+        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
         content-width: self.width; content-height: 760px; interactive: true;
         VerticalLayout { width: root.width; height: 740px; padding: 14px; spacing: 12px;
             Text { text: "Indstillinger"; color: #273951; font-size: 20px; font-weight: 700; }
@@ -206,8 +206,8 @@ export component MainWindow inherits Window {
                     Text { text: "ESP32-forbindelse"; color: #273951; font-size: 16px; font-weight: 700; }
                     LineEdit { text <=> root.esp_host; placeholder-text: "ESP32 IP-adresse"; }
                     HorizontalLayout {
-                        Button { text: "Find gardiner"; clicked => { root.discover_covers(root.esp_host, 6053); } }
-                        Button { text: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
+                        VCButton { width: 145px; label: "Find gardiner"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
+                        VCButton { width: 145px; label: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
                     }
                     Text { text: root.connection_status; color: #527b68; font-size: 12px; wrap: word-wrap; }
                 }
