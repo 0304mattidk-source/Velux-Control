@@ -163,7 +163,7 @@ component BlindCard inherits Rectangle {
             width: parent.width - 10px;
             height: (parent.height - 10px) * (100 - root.position) / 100;
             background: #aeb9c5; border-radius: 2px;
-            for fold in 0..7 : Rectangle {
+            for fold in 7 : Rectangle {
                 x: 0px; y: (parent.height / 7) * fold;
                 width: parent.width; height: 2px; background: #8794a2;
             }
