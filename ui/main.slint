@@ -165,7 +165,7 @@ export component MainWindow inherits Window {
             Text { text: "Gardiner"; color: #273951; font-size: 15px; font-weight: 700; }
             if root.blinds.length == 0 : Text { text: "Ingen gardiner endnu. Find ESPHome-gardiner under Indstillinger, eller tilføj et gardin under Enheder."; color: #7d8ba0; wrap: word-wrap; }
             for blind in root.blinds : BlindTile {
-                width: parent.width; height: 310px; blind_name: blind.name; position: blind.position; group_name: blind.group_name; linked: blind.linked;
+                width: parent.width - 28px; height: 310px; blind_name: blind.name; position: blind.position; group_name: blind.group_name; linked: blind.linked;
                 position_changed(value) => { root.set_position(blind.name, value); }
                 open_clicked => { root.open_blind(blind.name); }
                 close_clicked => { root.close_blind(blind.name); }
@@ -205,9 +205,9 @@ export component MainWindow inherits Window {
             Text { text: "Alle cover-enheder, som findes på din ESP32, tilføjes automatisk. Du kan bagefter ændre navn eller fjerne dem."; color: #78889d; font-size: 13px; wrap: word-wrap; }
             VCButton { width: parent.width - 36px; label: "Søg efter gardiner på ESP32"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
             for blind in root.blinds : Rectangle {
-                width: parent.width; height: 78px; background: #ffffffc9; border-radius: 18px;
-                Text { x: 14px; y: 10px; text: blind.name; color: #273951; font-size: 14px; font-weight: 700; }
-                Text { x: 14px; y: 36px; text: blind.linked ? "Forbundet · " + blind.host : "Ikke tilknyttet"; color: #8390a2; font-size: 11px; }
+                width: parent.width - 36px; height: 78px; background: #ffffffc9; border-radius: 18px;
+                Text { x: 14px; y: 10px; width: parent.width - 170px; text: blind.name; color: #273951; font-size: 14px; font-weight: 700; overflow: elide; }
+                Text { x: 14px; y: 36px; width: parent.width - 170px; text: blind.linked ? "Forbundet · " + blind.host : "Ikke tilknyttet"; color: #8390a2; font-size: 11px; overflow: elide; }
                 VCButton { x: parent.width - 156px; y: 21px; width: 68px; height: 36px; label: "Omdøb"; clicked => { root.rename_old_name = blind.name; root.new_blind_name = blind.name; root.show_rename_dialog = true; } }
                 VCButton { x: parent.width - 80px; y: 21px; width: 68px; height: 36px; label: "Slet"; clicked => { root.delete_blind(blind.name); } }
             }
@@ -279,11 +279,17 @@ export component MainWindow inherits Window {
                     for blind in root.blinds : Rectangle {
                         width: parent.width; height: 50px; background: #ffffff; border-radius: 13px; border-width: 1px; border-color: #e0e8f1;
                         Text { x: 12px; y: 15px; width: parent.width - 112px; text: blind.name; color: #2b3c52; font-size: 13px; font-weight: 600; overflow: elide; }
-                        Text { x: parent.width - 94px; y: 17px; text: blind.group_name == root.editing_group_name ? "I gruppen" : "Ikke valgt"; color: blind.group_name == root.editing_group_name ? #27845f : #8492a4; font-size: 10px; }
                         VCButton {
                             x: parent.width - 78px; y: 7px; width: 68px; height: 36px;
-                            label: blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj"; primary: blind.group_name != root.editing_group_name;
-                            clicked => { if root.editing_group_name != "" { if blind.group_name == root.editing_group_name { root.remove_group_member(blind.name, root.editing_group_name); } else { root.add_group_member(blind.name, root.editing_group_name); } } }
+                            label: blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj";
+                            primary: blind.group_name != root.editing_group_name;
+                            compact: true;
+                            clicked => {
+                                if root.editing_group_name != "" {
+                                    if blind.group_name == root.editing_group_name { root.remove_group_member(blind.name, root.editing_group_name); }
+                                    else { root.add_group_member(blind.name, root.editing_group_name); }
+                                }
+                            }
                         }
                     }
                 }
@@ -313,32 +319,32 @@ export component MainWindow inherits Window {
             Text { text: root.latest_version; color: #647991; font-size: 14px; font-weight: 700; }
             if !root.update_installing : Text { text: "Dette er nyt"; color: #273951; font-size: 13px; font-weight: 700; }
             if !root.update_installing : Flickable {
-                width: parent.width; height: 170px; content-width: self.width; content-height: 500px;
+                width: parent.width - 44px; height: 170px; content-width: self.width; content-height: 500px;
                 Text { width: parent.width; text: root.release_notes; color: #53647b; font-size: 12px; wrap: word-wrap; }
             }
             if root.update_installing : Rectangle {
-                width: parent.width; height: 9px; background: #cbd6e3; border-radius: 5px;
+                width: parent.width - 44px; height: 9px; background: #cbd6e3; border-radius: 5px;
                 Rectangle { x: 0px; y: 0px; width: (parent.width * root.update_progress) / 100; height: parent.height; background: #668bb8; border-radius: 5px; }
             }
             if root.update_installing : HorizontalLayout {
-                width: parent.width; height: 24px; spacing: 8px;
+                width: parent.width - 44px; height: 24px; spacing: 8px;
                 Text { text: root.update_phase; color: #263b55; font-size: 13px; }
                 Text { text: root.update_progress + "%"; color: #263b55; font-size: 13px; font-weight: 700; horizontal-alignment: right; }
             }
             if root.update_installing : Rectangle {
-                width: parent.width; height: 28px; background: #ffffff70; border-radius: 10px;
+                width: parent.width - 44px; height: 28px; background: #ffffff70; border-radius: 10px;
                 Text { x: 8px; y: 5px; text: root.show_advanced ? "⌄ Advanced" : "› Advanced"; color: #526984; font-size: 12px; font-weight: 700; }
                 TouchArea { clicked => { root.show_advanced = !root.show_advanced; } }
             }
             if root.update_installing && root.show_advanced : Flickable {
-                width: parent.width; height: 125px; content-width: self.width; content-height: 500px;
+                width: parent.width - 44px; height: 125px; content-width: self.width; content-height: 500px;
                 Rectangle { width: parent.width; height: 500px; background: #17263b0d; border-radius: 10px;
                     Text { x: 9px; y: 8px; width: parent.width - 18px; text: root.update_log; color: #53647b; font-size: 10px; wrap: word-wrap; }
                 }
             }
-            if !root.update_installing : VCButton { width: parent.width; label: "Installer opdatering"; primary: true; clicked => { root.download_update(); } }
-            if root.update_installing : VCButton { width: parent.width; label: "Luk"; clicked => { root.dismiss_update(); } }
-            if !root.update_installing : VCButton { width: parent.width; label: "Senere"; clicked => { root.dismiss_update(); } }
+            if !root.update_installing : VCButton { width: parent.width - 44px; label: "Installer opdatering"; primary: true; clicked => { root.download_update(); } }
+            if root.update_installing : VCButton { width: parent.width - 44px; label: "Luk"; clicked => { root.dismiss_update(); } }
+            if !root.update_installing : VCButton { width: parent.width - 44px; label: "Senere"; clicked => { root.dismiss_update(); } }
         }
     }
     Rectangle {
