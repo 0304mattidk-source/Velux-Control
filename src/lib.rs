@@ -68,7 +68,7 @@ fn run_app(platform_app: Option<PlatformApp>) {
                     let message = actual.map(|v| format!("Position bekræftet af ESP32: {v}%")).unwrap_or_else(|| "Kommando sendt; status afventes.".into());
                     let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_status(message.into()); refresh_ui(&ui, &store); } });
                 }
-                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(true); ui.set_connection_status(error.into()); } }); }
+                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_busy(false); ui.set_connection_error(true); ui.set_connection_status(error.into()); } }); }
             }
         });
     });
@@ -121,7 +121,7 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let runtime_discovery = runtime.clone(); let weak_discovery = ui.as_weak(); let store_discovery = store.clone();
     ui.on_discover_covers(move |host, port| {
         let host = host.to_string(); let weak = weak_discovery.clone(); let store = store_discovery.clone();
-        if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_status("Søger efter ESPHome-cover-enheder…".into()); }
+        if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_busy(true); ui.set_connection_status("Søger efter ESPHome-cover-enheder…".into()); }
         runtime_discovery.spawn(async move {
             match esphome::discover_covers(&host, port as u16).await {
                 Ok(covers) => {
@@ -135,7 +135,7 @@ fn run_app(platform_app: Option<PlatformApp>) {
                     }
                     let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() {
                         ui.set_discovered_covers(Rc::new(slint::VecModel::from(items)).into());
-                        ui.set_connection_error(false); ui.set_connection_status(format!("Fandt og tilføjede {count} cover-enheder. Du kan ændre navn under Gardiner.").into());
+                        ui.set_connection_busy(false); ui.set_connection_error(false); ui.set_connection_status(format!("Fandt og tilføjede {count} cover-enheder. Du kan ændre navn under Gardiner.").into());
                         refresh_ui(&ui, &store);
                     } });
                 }
@@ -283,11 +283,11 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let runtime_test = runtime.clone(); let weak_test = ui.as_weak();
     ui.on_test_connection(move |host, port| {
         let host = host.to_string(); let weak = weak_test.clone();
-        if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_status("Forbinder…".into()); }
+        if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_busy(true); ui.set_connection_status("Forbinder…".into()); }
         runtime_test.spawn(async move {
             match esphome::discover_covers(&host, port as u16).await {
-                Ok(covers) => { let message = format!("Forbundet. Fandt {} cover-enheder.", covers.len()); let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(false); ui.set_connection_status(message.into()); } }); }
-                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_error(true); ui.set_connection_status(format!("Afbrudt: {error}").into()); } }); }
+                Ok(covers) => { let message = format!("Forbundet. Fandt {} cover-enheder.", covers.len()); let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_busy(false); ui.set_connection_error(false); ui.set_connection_status(message.into()); } }); }
+                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_busy(false); ui.set_connection_error(true); ui.set_connection_status(format!("Afbrudt: {error}").into()); } }); }
             }
         });
     });
