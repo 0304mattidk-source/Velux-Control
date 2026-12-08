@@ -78,10 +78,15 @@ export component MainWindow inherits Window {
     callback add_group_member(string, string); callback delete_group(string); callback test_connection(string, int);
     callback move_blind(string, int); callback move_group(string, int); callback discover_covers(string, int);
     callback bind_cover(string, int, string, string, string); callback check_updates();
+    callback dismiss_update(); callback download_update();
     in-out property <[BlindItem]> blinds: [];
     in-out property <[GroupItem]> groups: [];
     in-out property <[CoverItem]> discovered_covers: [];
     in-out property <string> update_status: "Opdateringer tjekkes automatisk";
+    in-out property <string> latest_version: "";
+    in-out property <string> release_notes: "";
+    in-out property <string> download_url: "";
+    in-out property <bool> show_update_popup: false;
     in-out property <string> app_version: "Version";
     in-out property <string> connection_status: "Ikke testet";
     in-out property <string> esp_host: "192.168.0.16";
@@ -186,6 +191,26 @@ export component MainWindow inherits Window {
             }
             Text { text: "Opdateringer hentes fra GitHub Releases. Appen installerer ikke en ny version uden din godkendelse."; color: #8492a4; wrap: word-wrap; }
             Text { text: "Lucide-ikoner: ISC-licens. Tredjepartslicensen ligger i THIRD_PARTY_NOTICES.md."; color: #8492a4; wrap: word-wrap; }
+        }
+    }
+    if root.show_update_popup : Rectangle {
+        x: 18px; y: root.safe-area-insets.top + 105px; width: parent.width - 36px; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 220px;
+        background: #17263bed; border-radius: 28px; border-width: 1px; border-color: #ffffff;
+        Rectangle {
+            x: 10px; y: 10px; width: parent.width - 20px; height: parent.height - 20px;
+            background: #f7f9fc; border-radius: 22px;
+            VerticalLayout {
+                padding: 18px; spacing: 10px;
+                Text { text: "Ny opdatering"; color: #17263b; font-size: 22px; font-weight: 800; }
+                Text { text: root.latest_version; color: #58708d; font-size: 15px; font-weight: 700; }
+                Text { text: "Dette er nyt"; color: #273951; font-size: 14px; font-weight: 700; }
+                Flickable {
+                    width: parent.width; height: parent.height - 160px; content-width: self.width; content-height: 700px;
+                    Text { width: parent.width; text: root.release_notes; color: #53647b; font-size: 12px; wrap: word-wrap; }
+                }
+                Button { text: "Download og installer"; clicked => { root.download_update(); } }
+                Button { text: "Senere"; clicked => { root.dismiss_update(); } }
+            }
         }
     }
     Rectangle {

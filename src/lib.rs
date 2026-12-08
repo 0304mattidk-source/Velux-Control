@@ -11,11 +11,11 @@ use tokio::runtime::Runtime;
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
-    slint::android::init(app).expect("Could not initialize Android backend");
-    run_app();
+    slint::android::init(app.clone()).expect("Could not initialize Android backend");
+    run_app(Some(app));
 }
 #[cfg(not(target_os = "android"))]
-pub fn run_preview() { run_app(); }
+pub fn run_preview() { run_app(None); }
 
 fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
     let blinds = store.blinds().into_iter().map(|b| BlindItem {
@@ -30,7 +30,12 @@ fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
     ui.set_groups(Rc::new(slint::VecModel::from(groups)).into());
 }
 
-fn run_app() {
+#[cfg(target_os = "android")]
+type PlatformApp = slint::android::AndroidApp;
+#[cfg(not(target_os = "android"))]
+type PlatformApp = ();
+
+fn run_app(platform_app: Option<PlatformApp>) {
     let ui = MainWindow::new().expect("Could not create main window");
     let store = store::AppStore::load_default();
     refresh_ui(&ui, &store);
@@ -141,17 +146,57 @@ fn run_app() {
     });
 
     let runtime_updates = runtime.clone(); let weak_updates = ui.as_weak();
+    let weak_popup = ui.as_weak();
     let version = app_version();
     ui.set_app_version(format!("Installeret version: {version}").into());
     let check = move || {
         let weak = weak_updates.clone(); let version = version.clone();
         runtime_updates.spawn(async move {
-            let status = check_latest_release(&version).await;
-            let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_update_status(status.into()); } });
+            match check_latest_release(&version).await {
+                Ok(Some(release)) => {
+                    let status = format!("Ny version fundet: {}", release.version);
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.set_update_status(status.into());
+                            ui.set_latest_version(release.version.into());
+                            ui.set_release_notes(release.notes.into());
+                            ui.set_download_url(release.apk_url.into());
+                            ui.set_show_update_popup(true);
+                        }
+                    });
+                }
+                Ok(None) => {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() {
+                            ui.set_update_status(format!("Du har den nyeste version ({version}).").into());
+                        }
+                    });
+                }
+                Err(error) => {
+                    let _ = slint::invoke_from_event_loop(move || {
+                        if let Some(ui) = weak.upgrade() { ui.set_update_status(error.into()); }
+                    });
+                }
+            }
         });
     };
     let startup_check = check.clone();
     ui.on_check_updates(move || { check(); });
+    let weak_dismiss = ui.as_weak();
+    ui.on_dismiss_update(move || { if let Some(ui) = weak_dismiss.upgrade() { ui.set_show_update_popup(false); } });
+    let weak_download = ui.as_weak();
+    let app_for_download = platform_app.clone();
+    ui.on_download_update(move || {
+        if let Some(ui) = weak_download.upgrade() {
+            let url = ui.get_download_url().to_string();
+            #[cfg(target_os = "android")]
+            if let Some(app) = app_for_download.clone() { open_external_url(app, url); }
+            #[cfg(not(target_os = "android"))]
+            { let _ = url; }
+            ui.set_update_status("Download åbnes i Android. Når installationen er færdig, kan APK-filen slettes fra Downloads.".into());
+            ui.set_show_update_popup(false);
+        }
+    });
     startup_check();
 
     let runtime_test = runtime.clone(); let weak_test = ui.as_weak();
@@ -171,17 +216,41 @@ fn run_app() {
 
 fn app_version() -> String { option_env!("VELUX_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string() }
 
-async fn check_latest_release(current: &str) -> String {
-    let client = match reqwest::Client::builder().user_agent("Velux-Control-Android").timeout(std::time::Duration::from_secs(12)).build() {
-        Ok(c) => c, Err(e) => return format!("Kunne ikke starte opdateringstjek: {e}"),
-    };
-    let response = match client.get("https://api.github.com/repos/0304mattidk-source/Velux-Control/releases/latest").send().await {
-        Ok(r) => r, Err(e) => return format!("Opdateringstjek fejlede: {e}"),
-    };
-    if !response.status().is_success() { return format!("GitHub svarede med HTTP {}", response.status()); }
-    let release: serde_json::Value = match response.json().await { Ok(v) => v, Err(e) => return format!("Kunne ikke læse versionsinfo: {e}") };
-    let latest = release.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
-    let url = release.get("html_url").and_then(|v| v.as_str()).unwrap_or("https://github.com/0304mattidk-source/Velux-Control/releases");
-    if latest.is_empty() { return "Ingen udgivelse fundet.".into(); }
-    if latest == current { format!("Du har den nyeste version ({latest}).") } else { format!("Ny version fundet: {latest}. Hent den her: {url}") }
+#[derive(Debug)]
+struct ReleaseInfo { version: String, notes: String, apk_url: String }
+
+async fn check_latest_release(current: &str) -> Result<Option<ReleaseInfo>, String> {
+    let client = reqwest::Client::builder().user_agent("Velux-Control-Android").timeout(std::time::Duration::from_secs(12)).build()
+        .map_err(|e| format!("Kunne ikke starte opdateringstjek: {e}"))?;
+    let response = client.get("https://api.github.com/repos/0304mattidk-source/Velux-Control/releases/latest").send().await
+        .map_err(|e| format!("Opdateringstjek fejlede: {e}"))?;
+    if !response.status().is_success() { return Err(format!("GitHub svarede med HTTP {}", response.status())); }
+    let release: serde_json::Value = response.json().await.map_err(|e| format!("Kunne ikke læse versionsinfo: {e}"))?;
+    let latest = release.get("tag_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    if latest.is_empty() { return Err("Ingen udgivelse fundet.".into()); }
+    if latest == current { return Ok(None); }
+    let notes = release.get("body").and_then(|v| v.as_str()).unwrap_or("Ingen ændringslog er tilgængelig.").to_string();
+    let assets = release.get("assets").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let apk_url = assets.iter().find(|a| a.get("name").and_then(|v| v.as_str()) == Some("Velux-Control.apk"))
+        .and_then(|a| a.get("browser_download_url")).and_then(|v| v.as_str())
+        .unwrap_or("https://github.com/0304mattidk-source/Velux-Control/releases/latest").to_string();
+    Ok(Some(ReleaseInfo { version: latest, notes, apk_url }))
+}
+
+#[cfg(target_os = "android")]
+fn open_external_url(app: slint::android::AndroidApp, url: String) {
+    app.run_on_java_main_thread(Box::new(move || {
+        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as _) };
+        let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+            let raw = app.activity_as_ptr() as jni::sys::jobject;
+            let activity = unsafe { env.new_local_ref(jni::objects::JObject::from_raw(raw))? };
+            let action = env.new_string("android.intent.action.VIEW")?;
+            let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;)V", &[jni::objects::JValue::Object(&action)])?;
+            let url_string = env.new_string(url)?;
+            let uri = env.call_static_method("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[jni::objects::JValue::Object(&url_string)])?.l()?;
+            env.call_method(&intent, "setData", "(Landroid/net/Uri;)Landroid/content/Intent;", &[jni::objects::JValue::Object(&uri)])?;
+            env.call_method(&activity, "startActivity", "(Landroid/content/Intent;)V", &[jni::objects::JValue::Object(&intent)])?;
+            Ok(())
+        });
+    }));
 }
