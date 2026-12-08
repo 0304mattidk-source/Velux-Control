@@ -1,111 +1,116 @@
-use esphome_native_api::esphomeapi::EspHomeApi;
-use esphome_native_api::parser::ProtoMessage;
-use esphome_native_api::proto::{
-    CoverCommandRequest, CoverStateResponse,
-    DeviceInfoRequest, DeviceInfoResponse, DisconnectRequest, ListEntitiesRequest,
-    SubscribeStatesRequest,
-};
-use tokio::net::TcpStream;
-use tokio::io::AsyncWriteExt;
 use prost::Message;
-use tokio::time::{timeout, Duration};
+use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpStream, time::{timeout, Duration}};
+
+use esphome_native_api::proto::{
+    CoverCommandRequest, CoverStateResponse, DeviceInfoRequest, DeviceInfoResponse,
+    HelloRequest, HelloResponse, ListEntitiesRequest, ListEntitiesCoverResponse,
+    ListEntitiesDoneResponse, SubscribeStatesRequest, DisconnectRequest,
+};
 
 #[derive(Clone, Debug)]
 pub struct DiscoveredCover {
-    pub name: String, pub object_id: String, pub key: u32,
-    pub supports_position: bool, pub supports_stop: bool,
+    pub name: String,
+    pub object_id: String,
+    pub key: u32,
+    pub supports_position: bool,
+    pub supports_stop: bool,
 }
-fn write_varint(mut value: u32, out: &mut Vec<u8>) {
-    while value >= 0x80 {
-        out.push((value as u8) | 0x80);
-        value >>= 7;
-    }
+
+fn put_varint(mut value: u32, out: &mut Vec<u8>) {
+    while value >= 0x80 { out.push((value as u8) | 0x80); value >>= 7; }
     out.push(value as u8);
 }
-fn api_client() -> Result<EspHomeApi, String> {
-    EspHomeApi::builder().name("Velux Control Android".to_string()).build()
-        .map_err(|e| format!("ESPHome API-klient kunne ikke oprettes: {e}"))
+async fn send_message<M: Message>(stream: &mut TcpStream, id: u8, message: &M) -> Result<(), String> {
+    let payload = message.encode_to_vec();
+    let mut body = Vec::with_capacity(payload.len() + 1);
+    body.push(id);
+    body.extend_from_slice(&payload);
+    let mut frame = Vec::with_capacity(body.len() + 6);
+    frame.push(0x00); // plaintext connection preamble
+    put_varint(body.len() as u32, &mut frame);
+    frame.extend_from_slice(&body);
+    stream.write_all(&frame).await.map_err(|e| format!("Kunne ikke sende ESPHome-besked: {e}"))?;
+    stream.flush().await.map_err(|e| format!("Kunne ikke sende ESPHome-besked: {e}"))
 }
-async fn connect(host: &str, port: u16) -> Result<(esphome_native_api::Connection, tokio::sync::broadcast::Receiver<ProtoMessage>), String> {
+async fn read_varint(stream: &mut TcpStream) -> Result<usize, String> {
+    let mut value = 0usize;
+    for shift in (0..35).step_by(7) {
+        let b = stream.read_u8().await.map_err(|e| format!("Forbindelsen blev lukket under ESPHome-svar: {e}"))?;
+        value |= ((b & 0x7f) as usize) << shift;
+        if b & 0x80 == 0 { return Ok(value); }
+    }
+    Err("Ugyldig ESPHome-længde (varint for lang)".into())
+}
+async fn read_message(stream: &mut TcpStream) -> Result<(u8, Vec<u8>), String> {
+    let marker = stream.read_u8().await.map_err(|e| format!("Kunne ikke læse ESPHome-preamble: {e}"))?;
+    if marker != 0 { return Err(format!("ESP32 bruger krypteret API (preamble {marker}); appen forventer ukrypteret API.")); }
+    let len = timeout(Duration::from_secs(8), read_varint(stream)).await
+        .map_err(|_| "Timeout ved læsning af ESPHome-pakkelængde".to_string())??;
+    if len == 0 || len > 8 * 1024 * 1024 { return Err(format!("Ugyldig ESPHome-pakkelængde: {len}")); }
+    let mut body = vec![0u8; len];
+    timeout(Duration::from_secs(8), stream.read_exact(&mut body)).await
+        .map_err(|_| "Timeout ved læsning af ESPHome-pakke".to_string())?
+        .map_err(|e| format!("Kunne ikke læse ESPHome-pakke: {e}"))?;
+    let id = body[0];
+    Ok((id, body[1..].to_vec()))
+}
+async fn connect(host: &str, port: u16) -> Result<TcpStream, String> {
     let address = format!("{host}:{port}");
-    let mut stream = TcpStream::connect(&address).await
+    let mut stream = timeout(Duration::from_secs(5), TcpStream::connect(&address)).await
+        .map_err(|_| format!("Timeout ved forbindelse til {address}"))?
         .map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
 
-    // The crate currently waits for the first byte from the peer to detect
-    // the transport preamble. ESPHome's plaintext server waits for the
-    // client HelloRequest first, so send the standard 0x00 + framed Hello
-    // before handing the stream to the crate. The crate then handles the
-    // HelloResponse and subsequent message routing.
-    let hello = esphome_native_api::proto::HelloRequest {
-        client_info: "Velux Control Android".to_string(),
+    // ESPHome Native API client sequence: send preamble + HelloRequest first.
+    send_message(&mut stream, 1, &HelloRequest {
+        client_info: "Velux Control Android".into(),
         api_version_major: 1,
         api_version_minor: 10,
         outgoing_connection_target: false,
-    };
-    let payload = hello.encode_to_vec();
-    let mut frame = Vec::with_capacity(payload.len() + 8);
-    frame.push(0x00);
-    write_varint(payload.len() as u32, &mut frame);
-    write_varint(1, &mut frame); // HelloRequest
-    frame.extend_from_slice(&payload);
-    stream.write_all(&frame).await
-        .map_err(|e| format!("Kunne ikke sende ESPHome HelloRequest: {e}"))?;
-    stream.flush().await
-        .map_err(|e| format!("Kunne ikke sende ESPHome HelloRequest: {e}"))?;
+    }).await?;
 
-    let connection = timeout(Duration::from_secs(10), api_client()?.start(stream)).await
-        .map_err(|_| "Timeout under ESPHome-handshake (10 sekunder)".to_string())?
-        .map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
-    let tx = connection.sender();
-    let mut rx = connection.receiver();
+    let (id, payload) = read_message(&mut stream).await?;
+    if id != 2 { return Err(format!("Forventede HelloResponse (type 2), men ESP32 sendte type {id}.")); }
+    let hello = HelloResponse::decode(payload.as_slice()).map_err(|e| format!("Kunne ikke læse HelloResponse: {e}"))?;
+    if hello.api_version_major != 1 { return Err(format!("ESPHome API-version understøttes ikke: {}.{}", hello.api_version_major, hello.api_version_minor)); }
 
-    tx.send(ProtoMessage::DeviceInfoRequest(DeviceInfoRequest {})).await
-        .map_err(|e| format!("Kunne ikke hente ESP32-enhedsinfo: {e}"))?;
-    timeout(Duration::from_secs(5), async {
-        loop {
-            match rx.recv().await {
-                Ok(ProtoMessage::DeviceInfoResponse(DeviceInfoResponse { .. })) => return Ok(()),
-                Ok(_) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Err("ESP32 lukkede forbindelsen under enhedsinfo".to_string()),
-            }
+    send_message(&mut stream, 9, &DeviceInfoRequest {}).await?;
+    loop {
+        let (id, payload) = read_message(&mut stream).await?;
+        if id == 10 {
+            let _info = DeviceInfoResponse::decode(payload.as_slice()).map_err(|e| format!("Kunne ikke læse DeviceInfoResponse: {e}"))?;
+            break;
         }
-    }).await.map_err(|_| "Timeout ved hentning af ESP32-enhedsinfo".to_string())??;
-
-    Ok((connection, rx))
+        if id == 5 { return Err("ESP32 afbrød forbindelsen under enhedsoplysninger.".into()); }
+    }
+    Ok(stream)
 }
 pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCover>, String> {
-    let (connection, mut rx) = connect(host, port).await?;
-    let tx = connection.sender();
-    tx.send(ProtoMessage::ListEntitiesRequest(ListEntitiesRequest {})).await
-        .map_err(|e| format!("Kunne ikke bede ESP32 om enhedslisten: {e}"))?;
+    let mut stream = connect(host, port).await?;
+    send_message(&mut stream, 11, &ListEntitiesRequest {}).await?;
     let mut covers = Vec::new();
-    let result = timeout(Duration::from_secs(6), async {
+    let result = timeout(Duration::from_secs(10), async {
         loop {
-            match rx.recv().await {
-                Ok(ProtoMessage::ListEntitiesCoverResponse(item)) => covers.push(DiscoveredCover {
-                    name: item.name, object_id: item.object_id, key: item.key,
-                    supports_position: item.supports_position, supports_stop: item.supports_stop,
-                }),
-                Ok(ProtoMessage::ListEntitiesDoneResponse(_)) => break,
-                Ok(_) => {}
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            let (id, payload) = read_message(&mut stream).await?;
+            match id {
+                13 => {
+                    let item = ListEntitiesCoverResponse::decode(payload.as_slice()).map_err(|e| format!("Kunne ikke læse cover-enhed: {e}"))?;
+                    covers.push(DiscoveredCover { name: item.name, object_id: item.object_id, key: item.key, supports_position: item.supports_position, supports_stop: item.supports_stop });
+                }
+                19 => return Ok::<(), String>(()),
+                5 => return Err("ESP32 afbrød forbindelsen før enhedslisten var færdig.".into()),
+                _ => {}
             }
         }
-    }).await;
-    let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest { reason: 0 })).await;
-    let _ = timeout(Duration::from_secs(2), connection.wait()).await;
-    if result.is_err() { return Err("Tidsfristen udløb, mens ESP32 sendte enhedslisten".into()); }
+    }).await.map_err(|_| "Timeout mens ESP32 sendte enhedslisten.".to_string())?;
+    let _ = send_message(&mut stream, 5, &DisconnectRequest { reason: 0 }).await;
+    result?;
     Ok(covers)
 }
 #[derive(Clone, Copy, Debug)]
 pub enum CoverAction { Open, Close, Stop, Position(u8) }
 pub async fn control_cover(host: &str, port: u16, key: u32, action: CoverAction) -> Result<Option<u8>, String> {
-    let (connection, mut rx) = connect(host, port).await?;
-    let tx = connection.sender();
-    tx.send(ProtoMessage::SubscribeStatesRequest(SubscribeStatesRequest {})).await
-        .map_err(|e| format!("Kunne ikke abonnere på gardinstatus: {e}"))?;
+    let mut stream = connect(host, port).await?;
+    send_message(&mut stream, 20, &SubscribeStatesRequest {}).await?;
     let mut command = CoverCommandRequest { key, ..Default::default() };
     match action {
         CoverAction::Open => { command.has_position = true; command.position = 1.0; }
@@ -113,20 +118,17 @@ pub async fn control_cover(host: &str, port: u16, key: u32, action: CoverAction)
         CoverAction::Stop => command.stop = true,
         CoverAction::Position(v) => { command.has_position = true; command.position = v.min(100) as f32 / 100.0; }
     }
-    tx.send(ProtoMessage::CoverCommandRequest(command)).await
-        .map_err(|e| format!("ESPHome afviste gardinkommandoen: {e}"))?;
-    let state = timeout(Duration::from_secs(3), async {
+    send_message(&mut stream, 30, &command).await?;
+    let state = timeout(Duration::from_secs(4), async {
         loop {
-            match rx.recv().await {
-                Ok(ProtoMessage::CoverStateResponse(CoverStateResponse { key: k, position, .. })) if k == key =>
-                    return Some((position.clamp(0.0, 1.0) * 100.0).round() as u8),
-                Ok(_) => {}
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            let (id, payload) = read_message(&mut stream).await?;
+            if id == 22 {
+                let state = CoverStateResponse::decode(payload.as_slice()).map_err(|e| format!("Kunne ikke læse gardinstatus: {e}"))?;
+                if state.key == key { return Ok::<Option<u8>, String>(Some((state.position.clamp(0.0, 1.0) * 100.0).round() as u8)); }
             }
+            if id == 5 { return Ok(None); }
         }
-    }).await.unwrap_or(None);
-    let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest { reason: 0 })).await;
-    let _ = timeout(Duration::from_secs(2), connection.wait()).await;
+    }).await.unwrap_or_else(|_| Ok(None))?;
+    let _ = send_message(&mut stream, 5, &DisconnectRequest { reason: 0 }).await;
     Ok(state)
 }
