@@ -120,7 +120,7 @@ component GroupTile inherits Rectangle {
         VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↑"; clicked => { root.move_up(); } }
         VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↓"; clicked => { root.move_down(); } }
         VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Rediger"; primary: true; clicked => { root.edit_group(); } }
-        VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Slet"; clicked => { root.delete_group(); } }
+        VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Slet"; danger: true; clicked => { root.delete_group(); } }
     }
 }
 export component MainWindow inherits Window {
@@ -219,7 +219,7 @@ export component MainWindow inherits Window {
                 Text { x: 14px; y: 10px; width: parent.width - 170px; text: blind.name; color: #273951; font-size: 14px; font-weight: 700; overflow: elide; }
                 Text { x: 14px; y: 36px; width: parent.width - 170px; text: blind.linked ? "Forbundet · " + blind.host : "Ikke tilknyttet"; color: #8390a2; font-size: 11px; overflow: elide; }
                 VCButton { x: parent.width - 156px; y: 21px; width: 68px; height: 36px; label: "Omdøb"; clicked => { root.rename_old_name = blind.name; root.new_blind_name = blind.name; root.show_rename_dialog = true; } }
-                VCButton { x: parent.width - 80px; y: 21px; width: 68px; height: 36px; label: "Slet"; clicked => { root.delete_blind(blind.name); } }
+                VCButton { x: parent.width - 80px; y: 21px; width: 68px; height: 36px; label: "Slet"; danger: true; compact: true; clicked => { root.delete_blind(blind.name); } }
             }
             if root.blinds.length == 0 : Text { text: "Ingen gardiner fundet endnu. Brug søgeknappen ovenfor."; color: #8390a2; }
         }
@@ -251,7 +251,7 @@ export component MainWindow inherits Window {
                     }
                     HorizontalLayout {
                         width: parent.width - 28px; height: 34px; spacing: 8px;
-                        Text { text: root.connection_status; width: parent.width - 34px; color: root.connection_error ? #b64b4b : #527b68; font-size: 12px; wrap: word-wrap; }
+                        Text { text: root.connection_status; width: parent.width - 34px; color: root.connection_busy ? #587a9f : (root.connection_error ? #b64b4b : #527b68); font-size: 12px; wrap: word-wrap; }
                         if root.connection_busy : ProgressIndicator { width: 22px; height: 22px; indeterminate: true; }
                     }
                 }
@@ -297,6 +297,7 @@ export component MainWindow inherits Window {
                             x: parent.width - 78px; y: 7px; width: 68px; height: 36px;
                             label: blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj";
                             primary: blind.group_name != root.editing_group_name;
+                            danger: blind.group_name == root.editing_group_name;
                             compact: true;
                             clicked => {
                                 if root.editing_group_name != "" {
