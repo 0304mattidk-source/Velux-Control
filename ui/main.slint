@@ -100,7 +100,7 @@ export component MainWindow inherits Window {
     if root.page == 0 : Flickable {
         x: 0px; y: 96px; width: parent.width; height: parent.height - 184px;
         viewport-width: width; viewport-height: height; content-width: width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: parent.width; height: 1800px;
+        VerticalLayout { width: root.width; height: 1800px;
             padding: 14px; spacing: 13px;
             Text { text: "Gardiner"; color: #273951; font-size: 15px; font-weight: 700; }
             if root.blinds.length == 0 : Text { text: "Ingen gardiner endnu. Find ESPHome-gardiner under Indstillinger, eller tilføj et gardin under Enheder."; color: #7d8ba0; wrap: word-wrap; }
@@ -118,7 +118,7 @@ export component MainWindow inherits Window {
     if root.page == 1 : Flickable {
         x: 0px; y: 100px; width: parent.width; height: parent.height - 188px;
         viewport-width: width; viewport-height: height; content-width: width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: parent.width; height: 1800px;
+        VerticalLayout { width: root.width; height: 1800px;
             padding: 18px; spacing: 12px;
             Text { text: "Grupper"; color: #273951; font-size: 20px; font-weight: 700; }
             Text { text: "Saml gardiner, og flyt grupperne i den rækkefølge du ønsker."; color: #78889d; font-size: 13px; wrap: word-wrap; }
@@ -140,7 +140,7 @@ export component MainWindow inherits Window {
     if root.page == 2 : Flickable {
         x: 0px; y: 100px; width: parent.width; height: parent.height - 188px;
         viewport-width: width; viewport-height: height; content-width: width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: parent.width; height: 1800px;
+        VerticalLayout { width: root.width; height: 1800px;
             padding: 18px; spacing: 12px;
             Text { text: "Enheder"; color: #273951; font-size: 20px; font-weight: 700; }
             Text { text: "Tilføj og fjern gardiner. Tilknytning til den fysiske ESPHome-cover sker under Indstillinger."; color: #78889d; font-size: 12px; wrap: word-wrap; }
@@ -157,7 +157,7 @@ export component MainWindow inherits Window {
     if root.page == 3 : Flickable {
         x: 0px; y: 100px; width: parent.width; height: parent.height - 188px;
         viewport-width: width; viewport-height: height; content-width: width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: parent.width; height: 1800px;
+        VerticalLayout { width: root.width; height: 1800px;
             padding: 18px; spacing: 12px;
             Text { text: "Indstillinger"; color: #273951; font-size: 20px; font-weight: 700; }
             Rectangle {
