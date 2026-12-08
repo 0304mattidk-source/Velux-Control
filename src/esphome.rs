@@ -6,6 +6,8 @@ use esphome_native_api::proto::{
     SubscribeStatesRequest,
 };
 use tokio::net::TcpStream;
+use tokio::io::AsyncWriteExt;
+use prost::Message;
 use tokio::time::{timeout, Duration};
 
 #[derive(Clone, Debug)]
@@ -13,19 +15,44 @@ pub struct DiscoveredCover {
     pub name: String, pub object_id: String, pub key: u32,
     pub supports_position: bool, pub supports_stop: bool,
 }
+fn write_varint(mut value: u32, out: &mut Vec<u8>) {
+    while value >= 0x80 {
+        out.push((value as u8) | 0x80);
+        value >>= 7;
+    }
+    out.push(value as u8);
+}
 fn api_client() -> Result<EspHomeApi, String> {
     EspHomeApi::builder().name("Velux Control Android".to_string()).build()
         .map_err(|e| format!("ESPHome API-klient kunne ikke oprettes: {e}"))
 }
 async fn connect(host: &str, port: u16) -> Result<(esphome_native_api::Connection, tokio::sync::broadcast::Receiver<ProtoMessage>), String> {
     let address = format!("{host}:{port}");
-    let stream = TcpStream::connect(&address).await
+    let mut stream = TcpStream::connect(&address).await
         .map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
 
-    // EspHomeApi::start performs the complete native API handshake itself:
-    // encryption detection, Hello exchange, and message routing. Do not send
-    // a second HelloRequest manually. ESPHome 2026.1+ no longer supports
-    // the legacy password AuthenticationRequest.
+    // The crate currently waits for the first byte from the peer to detect
+    // the transport preamble. ESPHome's plaintext server waits for the
+    // client HelloRequest first, so send the standard 0x00 + framed Hello
+    // before handing the stream to the crate. The crate then handles the
+    // HelloResponse and subsequent message routing.
+    let hello = esphome_native_api::proto::HelloRequest {
+        client_info: "Velux Control Android".to_string(),
+        api_version_major: 1,
+        api_version_minor: 10,
+        outgoing_connection_target: false,
+    };
+    let payload = hello.encode_to_vec();
+    let mut frame = Vec::with_capacity(payload.len() + 8);
+    frame.push(0x00);
+    write_varint(payload.len() as u32, &mut frame);
+    write_varint(1, &mut frame); // HelloRequest
+    frame.extend_from_slice(&payload);
+    stream.write_all(&frame).await
+        .map_err(|e| format!("Kunne ikke sende ESPHome HelloRequest: {e}"))?;
+    stream.flush().await
+        .map_err(|e| format!("Kunne ikke sende ESPHome HelloRequest: {e}"))?;
+
     let connection = timeout(Duration::from_secs(10), api_client()?.start(stream)).await
         .map_err(|_| "Timeout under ESPHome-handshake (10 sekunder)".to_string())?
         .map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
