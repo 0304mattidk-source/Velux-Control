@@ -58,15 +58,15 @@ component BlindTile inherits Rectangle {
     }
     HorizontalLayout {
         x: 14px; y: 236px; width: parent.width - 28px; height: 34px; spacing: 7px;
-        Button { text: "Åbn"; clicked => { root.open_clicked(); } }
-        Button { text: "Stop"; clicked => { root.stop_clicked(); } }
-        Button { text: "Luk"; clicked => { root.close_clicked(); } }
+        VCButton { width: (parent.width - 14px) / 3; height: 34px; label: "Åbn"; primary: true; clicked => { root.open_clicked(); } }
+        VCButton { width: (parent.width - 14px) / 3; height: 34px; label: "Stop"; clicked => { root.stop_clicked(); } }
+        VCButton { width: (parent.width - 14px) / 3; height: 34px; label: "Luk"; clicked => { root.close_clicked(); } }
     }
     HorizontalLayout {
         x: 14px; y: 276px; width: parent.width - 28px; height: 24px; spacing: 8px;
         Text { text: "Flyt gardin:"; color: #8591a2; font-size: 11px; vertical-alignment: center; }
-        Button { text: "↑"; clicked => { root.move_up(); } }
-        Button { text: "↓"; clicked => { root.move_down(); } }
+        VCButton { width: 42px; height: 24px; label: "↑"; clicked => { root.move_up(); } }
+        VCButton { width: 42px; height: 24px; label: "↓"; clicked => { root.move_down(); } }
     }
 }
 component GroupTile inherits Rectangle {
@@ -74,15 +74,14 @@ component GroupTile inherits Rectangle {
     in property <string> members;
     in property <int> member_count;
     callback move_up(); callback move_down(); callback edit_group(); callback delete_group();
-    background: #dce9f5b8; border-radius: 25px; border-width: 1px; border-color: #ffffff;
-    Text { x: 16px; y: 12px; text: root.group_name; color: #23344b; font-size: 16px; font-weight: 700; }
-    Text { x: 16px; y: 37px; text: root.member_count + " gardiner · " + root.members; color: #718198; font-size: 11px; }
-    HorizontalLayout {
-        x: parent.width - 196px; y: 13px; width: 184px; height: 34px; spacing: 3px;
-        Button { text: "↑"; clicked => { root.move_up(); } }
-        Button { text: "↓"; clicked => { root.move_down(); } }
-        Button { text: "Rediger"; clicked => { root.edit_group(); } }
-        Button { text: "Slet"; clicked => { root.delete_group(); } }
+    background: #ffffffd9; border-radius: 20px; border-width: 1px; border-color: #ffffff;
+    Text { x: 14px; y: 10px; width: parent.width - 28px; text: root.group_name; color: #23344b; font-size: 16px; font-weight: 700; }
+    Text { x: 14px; y: 33px; width: parent.width - 28px; text: root.member_count + " gardiner · " + root.members; color: #718198; font-size: 10px; overflow: elide; }
+    HorizontalLayout { x: 12px; y: 56px; width: parent.width - 24px; height: 32px; spacing: 5px;
+        VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↑"; clicked => { root.move_up(); } }
+        VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↓"; clicked => { root.move_down(); } }
+        VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Rediger"; primary: true; clicked => { root.edit_group(); } }
+        VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Slet"; clicked => { root.delete_group(); } }
     }
 }
 export component MainWindow inherits Window {
@@ -159,7 +158,7 @@ export component MainWindow inherits Window {
             Text { text: "Opret grupper, vælg gardiner, og rediger dem når som helst."; color: #78889d; font-size: 13px; wrap: word-wrap; }
             if root.groups.length == 0 : Text { text: "Du har ikke oprettet nogen grupper endnu. Tryk på + for at oprette en."; color: #8390a2; wrap: word-wrap; }
             for group in root.groups : GroupTile {
-                width: parent.width; height: 66px; group_name: group.name; members: group.members; member_count: group.member_count;
+                width: parent.width - 36px; height: 96px; group_name: group.name; members: group.members; member_count: group.member_count;
                 move_up => { root.move_group(group.name, -1); }
                 move_down => { root.move_group(group.name, 1); }
                 edit_group => { root.editing_group_name = group.name; root.new_group_name = group.name; root.show_group_editor = true; }
