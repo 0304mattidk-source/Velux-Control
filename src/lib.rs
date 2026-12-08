@@ -81,6 +81,29 @@ fn run_app() {
         store_for_group.add_group(name.as_str());
     });
 
+    let store_for_move = store.clone();
+    ui.on_move_blind(move |name, direction| {
+        store_for_move.move_blind(name.as_str(), direction);
+    });
+
+    let runtime_for_updates = runtime.clone();
+    let weak_for_updates = ui.as_weak();
+    let current_version = app_version();
+    ui.set_app_version(format!("Installeret version: {current_version}").into());
+    let check_updates = move || {
+        let weak = weak_for_updates.clone();
+        let version = current_version.clone();
+        runtime_for_updates.spawn(async move {
+            let status = check_latest_release(&version).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() { ui.set_update_status(status.into()); }
+            });
+        });
+    };
+    let check_updates_startup = check_updates.clone();
+    ui.on_check_updates(move || { check_updates(); });
+    check_updates_startup();
+
     let runtime_for_connect = runtime.clone();
     let weak_ui = ui.as_weak();
     ui.on_test_connection(move |host, port| {
@@ -120,4 +143,37 @@ fn run_app() {
     });
 
     ui.run().expect("Slint event loop failed");
+}
+
+fn app_version() -> String {
+    option_env!("VELUX_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
+}
+
+async fn check_latest_release(current: &str) -> String {
+    let client = match reqwest::Client::builder()
+        .user_agent("Velux-Control-Android")
+        .timeout(std::time::Duration::from_secs(12))
+        .build() {
+        Ok(client) => client,
+        Err(error) => return format!("Kunne ikke starte opdateringstjek: {error}"),
+    };
+    let response = match client.get("https://api.github.com/repos/0304mattidk-source/Velux-Control/releases/latest").send().await {
+        Ok(response) => response,
+        Err(error) => return format!("Opdateringstjek fejlede: {error}"),
+    };
+    if !response.status().is_success() {
+        return format!("GitHub svarede med HTTP {}", response.status());
+    }
+    let release: serde_json::Value = match response.json().await {
+        Ok(value) => value,
+        Err(error) => return format!("Kunne ikke læse versionsinfo: {error}"),
+    };
+    let latest = release.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
+    let url = release.get("html_url").and_then(|v| v.as_str()).unwrap_or("https://github.com/0304mattidk-source/Velux-Control/releases");
+    if latest.is_empty() { return "Ingen udgivelse fundet.".into(); }
+    if latest == current {
+        format!("Du har den nyeste version ({latest}).")
+    } else {
+        format!("Ny version fundet: {latest}. Se og hent den her: {url}")
+    }
 }
