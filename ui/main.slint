@@ -1,16 +1,46 @@
-import { Button, Slider, LineEdit, ProgressIndicator } from "std-widgets.slint";
+import { Slider, ProgressIndicator } from "std-widgets.slint";
 
 component VCButton inherits Rectangle {
     in property <string> label;
     in property <bool> primary: false;
+    in property <bool> compact: false;
+    in property <bool> danger: false;
     callback clicked();
-    height: 44px;
-    background: root.primary ? #315f91 : #e3ebf5;
+    height: root.compact ? 36px : 46px;
+    background: touch.pressed ? (root.danger ? #b94a4a : #24496f) : (root.danger ? #f8e6e5 : (root.primary ? #315f91 : #e8eef6));
     border-radius: 14px;
     border-width: 1px;
-    border-color: root.primary ? #315f91 : #d2deeb;
-    Text { text: root.label; color: root.primary ? #ffffff : #29435f; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
-    TouchArea { clicked => { root.clicked(); } }
+    border-color: root.danger ? #eccdca : (root.primary ? #315f91 : #d2deeb);
+    Text {
+        text: root.label;
+        color: root.danger ? #a33a39 : (root.primary ? #ffffff : #29435f);
+        font-size: root.compact ? 12px : 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea { id: touch; x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.clicked(); } }
+}
+
+component VCTextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: "";
+    height: 48px;
+    background: #ffffff;
+    border-radius: 13px;
+    border-width: 1px;
+    border-color: #d7e1ed;
+    TextInput {
+        x: 13px; y: 0px; width: parent.width - 26px; height: parent.height;
+        text <=> root.text;
+        placeholder-text: root.placeholder;
+        color: #233750;
+        font-size: 14px;
+        vertical-alignment: center;
+        cursor-color: #315f91;
+        selection-background-color: #c9d9ed;
+        selection-foreground-color: #17263b;
+    }
 }
 
 export struct BlindItem { name: string, host: string, position: int, group_name: string, linked: bool }
@@ -130,7 +160,7 @@ export component MainWindow inherits Window {
     if root.page == 0 : Flickable {
         x: 0px; y: root.safe-area-insets.top + 96px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
         content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: root.width; height: 1800px;
+        VerticalLayout { height: 1800px;
             padding: 14px; spacing: 13px;
             Text { text: "Gardiner"; color: #273951; font-size: 15px; font-weight: 700; }
             if root.blinds.length == 0 : Text { text: "Ingen gardiner endnu. Find ESPHome-gardiner under Indstillinger, eller tilføj et gardin under Enheder."; color: #7d8ba0; wrap: word-wrap; }
@@ -148,7 +178,7 @@ export component MainWindow inherits Window {
     if root.page == 1 : Flickable {
         x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: root.width; height: 1800px; padding: 18px; spacing: 12px;
+        VerticalLayout { height: 1800px; padding: 18px; spacing: 12px;
             HorizontalLayout {
                 Text { text: "Grupper"; color: #273951; font-size: 20px; font-weight: 700; }
                 Rectangle { width: 42px; height: 42px; background: #dce8f5; border-radius: 21px;
@@ -170,7 +200,7 @@ export component MainWindow inherits Window {
     if root.page == 2 : Flickable {
         x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: root.width; height: 1800px; padding: 18px; spacing: 12px;
+        VerticalLayout { height: 1800px; padding: 18px; spacing: 12px;
             Text { text: "Gardiner"; color: #273951; font-size: 20px; font-weight: 700; }
             Text { text: "Alle cover-enheder, som findes på din ESP32, tilføjes automatisk. Du kan bagefter ændre navn eller fjerne dem."; color: #78889d; font-size: 13px; wrap: word-wrap; }
             VCButton { width: parent.width - 36px; label: "Søg efter gardiner på ESP32"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
@@ -187,7 +217,7 @@ export component MainWindow inherits Window {
     if root.page == 3 : Flickable {
         x: 0px; y: root.safe-area-insets.top + 88px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 172px;
         content-width: self.width; content-height: 620px; interactive: true;
-        VerticalLayout { width: root.width; height: 600px; padding: 14px; spacing: 12px;
+        VerticalLayout { height: 600px; padding: 14px; spacing: 12px;
             Rectangle { width: parent.width - 28px; height: 160px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Text { text: "Softwareopdateringer"; color: #273951; font-size: 16px; font-weight: 700; }
@@ -203,7 +233,7 @@ export component MainWindow inherits Window {
             Rectangle { width: parent.width - 28px; height: 210px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 8px;
                     Text { text: "ESP32-forbindelse"; color: #273951; font-size: 16px; font-weight: 700; }
-                    LineEdit { text <=> root.esp_host; placeholder-text: "ESP32 IP-adresse"; }
+                    VCTextField { text <=> root.esp_host; placeholder: "ESP32 IP-adresse"; }
                     HorizontalLayout {
                         width: parent.width - 28px; height: 44px; spacing: 9px;
                         VCButton { width: (parent.width - 10px) / 2; label: "Find gardiner"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
@@ -230,7 +260,7 @@ export component MainWindow inherits Window {
                 VCButton { width: 64px; height: 36px; label: "Luk"; clicked => { root.show_group_editor = false; } }
             }
             Rectangle { width: parent.width - 32px; height: 46px; background: #ffffff; border-radius: 12px; border-width: 1px; border-color: #d8e2ee;
-                LineEdit { x: 10px; y: 3px; width: parent.width - 20px; height: 40px; placeholder-text: "Gruppens navn"; text <=> root.new_group_name; }
+                VCTextField { x: 0px; y: 0px; width: parent.width; text <=> root.new_group_name; placeholder: "Gruppens navn"; }
             }
             if root.editing_group_name == "" : VCButton {
                 width: parent.width - 32px; height: 42px; label: "Opret gruppe"; primary: true;
@@ -267,7 +297,7 @@ export component MainWindow inherits Window {
         VerticalLayout { padding: 18px; spacing: 12px;
             Text { text: "Omdøb gardin"; color: #1d2e45; font-size: 20px; font-weight: 800; }
             Rectangle { width: parent.width - 36px; height: 46px; background: #ffffff; border-radius: 12px; border-width: 1px; border-color: #d8e2ee;
-                LineEdit { x: 10px; y: 3px; width: parent.width - 20px; height: 40px; text <=> root.new_blind_name; placeholder-text: "Nyt navn"; }
+                VCTextField { x: 0px; y: 0px; width: parent.width; text <=> root.new_blind_name; placeholder: "Nyt navn"; }
             }
             VCButton { width: parent.width - 36px; label: "Gem navn"; primary: true; clicked => { root.rename_blind(root.rename_old_name, root.new_blind_name); root.show_rename_dialog = false; } }
             VCButton { width: parent.width - 36px; label: "Annuller"; clicked => { root.show_rename_dialog = false; } }
@@ -312,24 +342,24 @@ export component MainWindow inherits Window {
         }
     }
     Rectangle {
-        x: (parent.width - 344px) / 2; y: parent.height - root.safe-area-insets.bottom - 76px; width: 344px; height: 58px;
+        x: 16px; y: parent.height - root.safe-area-insets.bottom - 76px; width: parent.width - 32px; height: 58px;
         background: #ffffffc9; border-radius: 29px; border-width: 1px; border-color: #ffffff;
         drop-shadow-color: #233b561c; drop-shadow-blur: 20px; drop-shadow-offset-y: 5px;
         HorizontalLayout {
             padding: 6px; spacing: 4px;
-            Rectangle { width: 76px; height: 46px; border-radius: 23px; background: root.page == 0 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 0 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/house.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 0; } }
             }
-            Rectangle { width: 76px; height: 46px; border-radius: 23px; background: root.page == 1 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 1 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/layers.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 1; } }
             }
-            Rectangle { width: 76px; height: 46px; border-radius: 23px; background: root.page == 2 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 2 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/cpu.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 2; } }
             }
-            Rectangle { width: 76px; height: 46px; border-radius: 23px; background: root.page == 3 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 3 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/settings.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 3; } }
             }
