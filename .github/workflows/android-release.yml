@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - main
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 permissions:
@@ -70,10 +68,17 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Velux Control v0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
+          body: |
+            Første automatiske testrelease af Velux Control.
+
+            Bemærk: Denne version er en tidlig prototype. Brugerfladen er med, men styring af VELUX-gardiner er endnu ikke implementeret.
           files: |
             release-files/Velux-Control.apk
             release-files/Velux-Control-source.zip
