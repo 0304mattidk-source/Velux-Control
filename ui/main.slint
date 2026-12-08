@@ -193,7 +193,7 @@ export component MainWindow inherits Window {
                     Text { text: root.app_version; color: #8390a2; font-size: 11px; }
                     Text { text: root.update_status; color: #61758f; font-size: 12px; wrap: word-wrap; }
                     HorizontalLayout {
-                        spacing: 9px;
+                        width: parent.width - 28px; height: 44px; spacing: 9px;
                         VCButton { width: 190px; label: root.update_checking ? "Søger..." : "Søg efter opdateringer"; primary: true; clicked => { if !root.update_checking { root.check_updates(); } } }
                         if root.update_checking : ProgressIndicator { width: 26px; height: 26px; indeterminate: true; }
                     }
@@ -204,6 +204,7 @@ export component MainWindow inherits Window {
                     Text { text: "ESP32-forbindelse"; color: #273951; font-size: 16px; font-weight: 700; }
                     LineEdit { text <=> root.esp_host; placeholder-text: "ESP32 IP-adresse"; }
                     HorizontalLayout {
+                        width: parent.width - 28px; height: 44px; spacing: 9px;
                         VCButton { width: (parent.width - 10px) / 2; label: "Find gardiner"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
                         VCButton { width: (parent.width - 10px) / 2; label: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
                     }
@@ -222,7 +223,7 @@ export component MainWindow inherits Window {
         x: 12px; y: 20px; width: parent.width - 24px; height: parent.height - 40px;
         background: #f7faff; border-radius: 26px; border-width: 1px; border-color: #dce6f1;
         drop-shadow-color: #172b4520; drop-shadow-blur: 24px; drop-shadow-offset-y: 8px;
-        VerticalLayout { padding: 16px; spacing: 9px;
+        VerticalLayout { width: parent.width; height: parent.height; padding: 16px; spacing: 9px;
             HorizontalLayout {
                 Text { text: root.editing_group_name == "" ? "Ny gruppe" : "Rediger gruppe"; color: #1d2e45; font-size: 21px; font-weight: 800; }
                 VCButton { width: 64px; height: 36px; label: "Luk"; clicked => { root.show_group_editor = false; } }
@@ -264,7 +265,9 @@ export component MainWindow inherits Window {
         background: #edf3faee; border-radius: 26px; border-width: 0px;
         VerticalLayout { padding: 18px; spacing: 12px;
             Text { text: "Omdøb gardin"; color: #1d2e45; font-size: 20px; font-weight: 800; }
-            LineEdit { text <=> root.new_blind_name; placeholder-text: "Nyt navn"; }
+            Rectangle { width: parent.width - 36px; height: 46px; background: #ffffff; border-radius: 12px; border-width: 1px; border-color: #d8e2ee;
+                LineEdit { x: 10px; y: 3px; width: parent.width - 20px; height: 40px; text <=> root.new_blind_name; placeholder-text: "Nyt navn"; }
+            }
             VCButton { width: parent.width - 36px; label: "Gem navn"; primary: true; clicked => { root.rename_blind(root.rename_old_name, root.new_blind_name); root.show_rename_dialog = false; } }
             VCButton { width: parent.width - 36px; label: "Annuller"; clicked => { root.show_rename_dialog = false; } }
         }
