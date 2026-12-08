@@ -2,8 +2,8 @@ use esphome_native_api::esphomeapi::EspHomeApi;
 use esphome_native_api::parser::ProtoMessage;
 use esphome_native_api::proto::{
     AuthenticationRequest, AuthenticationResponse, CoverCommandRequest, CoverStateResponse,
-    DeviceInfoRequest, DeviceInfoResponse, DisconnectRequest, ListEntitiesCoverResponse,
-    ListEntitiesDoneResponse, ListEntitiesRequest, SubscribeStatesRequest,
+    DeviceInfoRequest, DeviceInfoResponse, DisconnectRequest, ListEntitiesRequest,
+    SubscribeStatesRequest,
 };
 use tokio::net::TcpStream;
 use tokio::io::AsyncWriteExt;
@@ -116,8 +116,8 @@ pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCove
 #[derive(Clone, Copy, Debug)]
 pub enum CoverAction { Open, Close, Stop, Position(u8) }
 pub async fn control_cover(host: &str, port: u16, key: u32, action: CoverAction) -> Result<Option<u8>, String> {
-    let connection = connect(host, port).await?;
-    let tx = connection.sender(); let mut rx = connection.receiver();
+    let (connection, mut rx) = connect(host, port).await?;
+    let tx = connection.sender();
     tx.send(ProtoMessage::SubscribeStatesRequest(SubscribeStatesRequest {})).await
         .map_err(|e| format!("Kunne ikke abonnere på gardinstatus: {e}"))?;
     let mut command = CoverCommandRequest { key, ..Default::default() };
