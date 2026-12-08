@@ -146,7 +146,6 @@ fn run_app(platform_app: Option<PlatformApp>) {
     });
 
     let runtime_updates = runtime.clone(); let weak_updates = ui.as_weak();
-    let weak_popup = ui.as_weak();
     let version = app_version();
     ui.set_app_version(format!("Installeret version: {version}").into());
     let check = move || {
@@ -185,16 +184,10 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let weak_dismiss = ui.as_weak();
     ui.on_dismiss_update(move || { if let Some(ui) = weak_dismiss.upgrade() { ui.set_show_update_popup(false); } });
     let weak_download = ui.as_weak();
-    let app_for_download = platform_app.clone();
     ui.on_download_update(move || {
         if let Some(ui) = weak_download.upgrade() {
             let url = ui.get_download_url().to_string();
-            #[cfg(target_os = "android")]
-            if let Some(app) = app_for_download.clone() { open_external_url(app, url); }
-            #[cfg(not(target_os = "android"))]
-            { let _ = url; }
-            ui.set_update_status("Download åbnes i Android. Når installationen er færdig, kan APK-filen slettes fra Downloads.".into());
-            ui.set_show_update_popup(false);
+            ui.set_update_status(format!("Downloadlink: {url} — åbn linket i browseren for at hente APK-filen.").into());
         }
     });
     startup_check();
@@ -237,20 +230,3 @@ async fn check_latest_release(current: &str) -> Result<Option<ReleaseInfo>, Stri
     Ok(Some(ReleaseInfo { version: latest, notes, apk_url }))
 }
 
-#[cfg(target_os = "android")]
-fn open_external_url(app: slint::android::AndroidApp, url: String) {
-    app.run_on_java_main_thread(Box::new(move || {
-        let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr() as _) };
-        let _ = vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-            let raw = app.activity_as_ptr() as jni::sys::jobject;
-            let activity = unsafe { env.new_local_ref(jni::objects::JObject::from_raw(raw))? };
-            let action = env.new_string("android.intent.action.VIEW")?;
-            let intent = env.new_object("android/content/Intent", "(Ljava/lang/String;)V", &[jni::objects::JValue::Object(&action)])?;
-            let url_string = env.new_string(url)?;
-            let uri = env.call_static_method("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[jni::objects::JValue::Object(&url_string)])?.l()?;
-            env.call_method(&intent, "setData", "(Landroid/net/Uri;)Landroid/content/Intent;", &[jni::objects::JValue::Object(&uri)])?;
-            env.call_method(&activity, "startActivity", "(Landroid/content/Intent;)V", &[jni::objects::JValue::Object(&intent)])?;
-            Ok(())
-        });
-    }));
-}
