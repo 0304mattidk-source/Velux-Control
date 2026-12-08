@@ -21,12 +21,12 @@ fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
         name: b.name.into(), host: b.host.into(), position: b.position as i32,
         group_name: b.group.unwrap_or_default().into(), linked: b.cover_key.is_some(),
     }).collect::<Vec<_>>();
-    ui.set_blinds(blinds.into());
+    ui.set_blinds(Rc::new(slint::VecModel::from(blinds)).into());
     let groups = store.groups().into_iter().map(|g| {
         let count = g.members.len() as i32;
         GroupItem { name: g.name.into(), members: g.members.join(", ").into(), member_count: count }
     }).collect::<Vec<_>>();
-    ui.set_groups(groups.into());
+    ui.set_groups(Rc::new(slint::VecModel::from(groups)).into());
 }
 
 fn run_app() {
@@ -124,7 +124,7 @@ fn run_app() {
                         name: c.name.into(), object_id: c.object_id.into(), key: c.key as i32,
                         supports_position: c.supports_position, supports_stop: c.supports_stop,
                     }).collect::<Vec<_>>();
-                    let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_discovered_covers(items.into()); ui.set_connection_status(format!("Fandt {count} cover-enheder. Vælg et gardin og tryk Tilknyt.").into()); } });
+                    let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_discovered_covers(Rc::new(slint::VecModel::from(items)).into()); ui.set_connection_status(format!("Fandt {count} cover-enheder. Vælg et gardin og tryk Tilknyt.").into()); } });
                 }
                 Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(error.into()); } }); }
             }

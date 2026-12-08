@@ -41,7 +41,7 @@ pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCove
             }
         }
     }).await;
-    let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest {})).await;
+    let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest { reason: 0 })).await;
     if result.is_err() { return Err("Tidsfristen udløb, mens ESP32 sendte enhedslisten".into()); }
     Ok(covers)
 }
@@ -72,6 +72,6 @@ pub async fn control_cover(host: &str, port: u16, key: u32, action: CoverAction)
             }
         }
     }).await.unwrap_or(None);
-    let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest {})).await;
+    let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest { reason: 0 })).await;
     Ok(state)
 }
