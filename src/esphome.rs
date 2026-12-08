@@ -42,7 +42,15 @@ async fn read_varint(stream: &mut TcpStream) -> Result<usize, String> {
     Err("Ugyldig ESPHome-længde (varint for lang)".into())
 }
 async fn read_message(stream: &mut TcpStream) -> Result<(u8, Vec<u8>), String> {
-    let marker = stream.read_u8().await.map_err(|e| format!("Kunne ikke læse ESPHome-preamble: {e}"))?;
+    let marker = timeout(Duration::from_secs(8), stream.read_u8()).await
+        .map_err(|_| "Timeout: ESP32 sendte ikke ESPHome-preamble inden for 8 sekunder.".to_string())?
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                "ESP32 lukkede forbindelsen, før ESPHome-preamble blev modtaget. Kontrollér IP-adressen, port 6053 og at ESPHome Native API er aktiveret. Hvis API-kryptering er slået til på ESP32, skal appen bruge den tilhørende krypteringsnøgle.".to_string()
+            } else {
+                format!("Kunne ikke læse ESPHome-preamble: {e}")
+            }
+        })?;
     if marker != 0 { return Err(format!("ESP32 bruger krypteret API (preamble {marker}); appen forventer ukrypteret API.")); }
     let len = timeout(Duration::from_secs(8), read_varint(stream)).await
         .map_err(|_| "Timeout ved læsning af ESPHome-pakkelængde".to_string())??;
