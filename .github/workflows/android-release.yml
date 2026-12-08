@@ -76,9 +76,7 @@ jobs:
           tag_name: v0.4.${{ github.run_number }}
           name: Velux Control v0.4.${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          generate_release_notes: true
-          body: |
-            Velux Control Android. Se README for opsætning, funktioner og begrænsninger.
+          body_path: CHANGELOG.md
           files: |
             release-files/Velux-Control.apk
             release-files/Velux-Control-source.zip
