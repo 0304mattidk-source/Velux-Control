@@ -4,7 +4,7 @@ mod esphome;
 
 slint::include_modules!();
 
-use std::sync::Arc;
+use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
 use tokio::runtime::Runtime;
 
 #[cfg(target_os = "android")]
@@ -13,131 +13,154 @@ fn android_main(app: slint::android::AndroidApp) {
     slint::android::init(app).expect("Could not initialize Android backend");
     run_app();
 }
-
 #[cfg(not(target_os = "android"))]
-pub fn run_preview() {
-    run_app();
+pub fn run_preview() { run_app(); }
+
+fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
+    let blinds = store.blinds().into_iter().map(|b| BlindItem {
+        name: b.name.into(), host: b.host.into(), position: b.position as i32,
+        group_name: b.group.unwrap_or_default().into(), linked: b.cover_key.is_some(),
+    }).collect::<Vec<_>>();
+    ui.set_blinds(blinds.into());
+    let groups = store.groups().into_iter().map(|g| {
+        let count = g.members.len() as i32;
+        GroupItem { name: g.name.into(), members: g.members.join(", ").into(), member_count: count }
+    }).collect::<Vec<_>>();
+    ui.set_groups(groups.into());
 }
 
 fn run_app() {
     let ui = MainWindow::new().expect("Could not create main window");
     let store = store::AppStore::load_default();
+    refresh_ui(&ui, &store);
+    let runtime = Arc::new(tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("Could not create Tokio runtime"));
 
-    let initial = store.blinds();
-    if initial.is_empty() {
-        store.add_blind("Stue – MK08", "192.168.0.16", 6053);
-        store.add_blind("Soveværelse – MK08", "192.168.0.16", 6053);
-    }
-
-    let blinds = store.blinds();
-    ui.set_blind_one_name(blinds.get(0).map(|b| b.name.clone()).unwrap_or_default().into());
-    ui.set_blind_two_name(blinds.get(1).map(|b| b.name.clone()).unwrap_or_default().into());
-    ui.set_blind_one_position(blinds.get(0).map(|b| b.position).unwrap_or(0) as i32);
-    ui.set_blind_two_position(blinds.get(1).map(|b| b.position).unwrap_or(0) as i32);
-
-    let runtime = Arc::new(
-        tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()
-            .expect("Could not create Tokio runtime")
-    );
-
-    let store_for_position = store.clone();
+    let slider_generation = Arc::new(AtomicU64::new(0));
+    let store_position = store.clone();
+    let runtime_position = runtime.clone();
+    let weak_position = ui.as_weak();
+    let generation_position = slider_generation.clone();
     ui.on_set_position(move |name, percent| {
-        store_for_position.set_cached_position(name.as_str(), percent.clamp(0, 100) as u8);
-        eprintln!("SET POSITION requested: {name} -> {percent}% (command wiring next)");
+        let position = percent.clamp(0, 100) as u8;
+        store_position.set_cached_position(name.as_str(), position);
+        let blind = match store_position.blind(name.as_str()) { Some(b) => b, None => return };
+        let key = match blind.cover_key {
+            Some(k) => k,
+            None => { if let Some(ui) = weak_position.upgrade() { ui.set_connection_status(format!("'{name}' mangler en tilknyttet ESPHome-cover.").into()); } return; }
+        };
+        let generation = generation_position.fetch_add(1, Ordering::SeqCst) + 1;
+        let generation_check = generation_position.clone();
+        let runtime = runtime_position.clone();
+        let weak = weak_position.clone();
+        let store = store_position.clone();
+        runtime_position.spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+            if generation_check.load(Ordering::SeqCst) != generation { return; }
+            match esphome::control_cover(&blind.host, blind.port, key, esphome::CoverAction::Position(position)).await {
+                Ok(actual) => {
+                    if let Some(v) = actual { store.set_cached_position(name.as_str(), v); }
+                    let message = actual.map(|v| format!("Position bekræftet af ESP32: {v}%")).unwrap_or_else(|| "Kommando sendt; status afventes.".into());
+                    let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(message.into()); refresh_ui(&ui, &store); } });
+                }
+                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(error.into()); } }); }
+            }
+        });
     });
 
-    let store_for_open = store.clone();
-    ui.on_open_blind(move |name| {
-        store_for_open.mark_last_action(name.as_str(), "Åbn");
-        eprintln!("OPEN requested for {name} (command wiring next)");
-    });
-
-    let store_for_close = store.clone();
-    ui.on_close_blind(move |name| {
-        store_for_close.mark_last_action(name.as_str(), "Luk");
-        eprintln!("CLOSE requested for {name} (command wiring next)");
-    });
-
-    let store_for_stop = store.clone();
-    ui.on_stop_blind(move |name| {
-        store_for_stop.mark_last_action(name.as_str(), "Stop");
-        eprintln!("STOP requested for {name} (command wiring next)");
-    });
-
-    let store_for_add = store.clone();
-    ui.on_add_blind(move |name, host, port| {
-        store_for_add.add_blind(name.as_str(), host.as_str(), port as u16);
-    });
-
-    let store_for_delete = store.clone();
-    ui.on_delete_blind(move |name| {
-        store_for_delete.delete_blind(name.as_str());
-    });
-
-    let store_for_group = store.clone();
-    ui.on_create_group(move |name| {
-        store_for_group.add_group(name.as_str());
-    });
-
-    let store_for_move = store.clone();
-    ui.on_move_blind(move |name, direction| {
-        store_for_move.move_blind(name.as_str(), direction);
-    });
-
-    let runtime_for_updates = runtime.clone();
-    let weak_for_updates = ui.as_weak();
-    let current_version = app_version();
-    ui.set_app_version(format!("Installeret version: {current_version}").into());
-    let check_updates = move || {
-        let weak = weak_for_updates.clone();
-        let version = current_version.clone();
-        runtime_for_updates.spawn(async move {
-            let status = check_latest_release(&version).await;
-            let _ = slint::invoke_from_event_loop(move || {
-                if let Some(ui) = weak.upgrade() { ui.set_update_status(status.into()); }
+    let make_action = |action: esphome::CoverAction, label: &'static str| {
+        let store = store.clone(); let runtime = runtime.clone(); let weak = ui.as_weak();
+        move |name: slint::SharedString| {
+            let name_string = name.to_string();
+            let blind = match store.blind(&name_string) { Some(b) => b, None => return };
+            let key = match blind.cover_key {
+                Some(k) => k,
+                None => { if let Some(ui) = weak.upgrade() { ui.set_connection_status(format!("'{name_string}' mangler en tilknyttet ESPHome-cover.").into()); } return; }
+            };
+            store.mark_last_action(&name_string, label);
+            let store_task = store.clone(); let weak_task = weak.clone();
+            runtime.spawn(async move {
+                match esphome::control_cover(&blind.host, blind.port, key, action).await {
+                    Ok(actual) => {
+                        if let Some(v) = actual { store_task.set_cached_position(&name_string, v); }
+                        let message = actual.map(|v| format!("{label}: status fra gardinet {v}%")).unwrap_or_else(|| format!("{label}: kommando sendt."));
+                        let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak_task.upgrade() { ui.set_connection_status(message.into()); refresh_ui(&ui, &store_task); } });
+                    }
+                    Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak_task.upgrade() { ui.set_connection_status(error.into()); } }); }
+                }
             });
+        }
+    };
+    ui.on_open_blind(make_action(esphome::CoverAction::Open, "Åbner"));
+    ui.on_close_blind(make_action(esphome::CoverAction::Close, "Lukker"));
+    ui.on_stop_blind(make_action(esphome::CoverAction::Stop, "Stopper"));
+
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_add_blind(move |name, host, port| { s.add_blind(name.as_str(), host.as_str(), port as u16); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_delete_blind(move |name| { s.delete_blind(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_create_group(move |name| { s.add_group(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_add_group_member(move |blind, group| {
+        let result = s.add_to_group(blind.as_str(), group.as_str());
+        if let Some(ui) = w.upgrade() { ui.set_connection_status(result.err().unwrap_or_else(|| "Gardinet er tilføjet til gruppen.".into()).into()); refresh_ui(&ui, &s); }
+    });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_delete_group(move |name| { s.delete_group(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_move_blind(move |name, direction| { s.move_blind(name.as_str(), direction); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_move_group(move |name, direction| { s.move_group(name.as_str(), direction); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+
+    let runtime_discovery = runtime.clone(); let weak_discovery = ui.as_weak();
+    ui.on_discover_covers(move |host, port| {
+        let host = host.to_string(); let weak = weak_discovery.clone();
+        if let Some(ui) = weak.upgrade() { ui.set_connection_status("Søger efter ESPHome-cover-enheder…".into()); }
+        runtime_discovery.spawn(async move {
+            match esphome::discover_covers(&host, port as u16).await {
+                Ok(covers) => {
+                    let count = covers.len();
+                    let items = covers.into_iter().map(|c| CoverItem {
+                        name: c.name.into(), object_id: c.object_id.into(), key: c.key as i32,
+                        supports_position: c.supports_position, supports_stop: c.supports_stop,
+                    }).collect::<Vec<_>>();
+                    let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_discovered_covers(items.into()); ui.set_connection_status(format!("Fandt {count} cover-enheder. Vælg et gardin og tryk Tilknyt.").into()); } });
+                }
+                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(error.into()); } }); }
+            }
+        });
+    });
+
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_bind_cover(move |target, key, object_id, cover_name, host| {
+        let name = if target.trim().is_empty() { cover_name.to_string() } else { target.to_string() };
+        s.add_blind(&name, host.as_str(), 6053);
+        s.bind_cover(&name, key.max(0) as u32, object_id.as_str());
+        if let Some(ui) = w.upgrade() { ui.set_connection_status(format!("'{name}' er tilknyttet ESPHome-coveret.").into()); refresh_ui(&ui, &s); }
+    });
+
+    let runtime_updates = runtime.clone(); let weak_updates = ui.as_weak();
+    let version = app_version();
+    ui.set_app_version(format!("Installeret version: {version}").into());
+    let check = move || {
+        let weak = weak_updates.clone(); let version = version.clone();
+        runtime_updates.spawn(async move {
+            let status = check_latest_release(&version).await;
+            let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_update_status(status.into()); } });
         });
     };
-    let check_updates_startup = check_updates.clone();
-    ui.on_check_updates(move || { check_updates(); });
-    check_updates_startup();
+    let startup_check = check.clone();
+    ui.on_check_updates(move || { check(); });
+    startup_check();
 
-    let runtime_for_connect = runtime.clone();
-    let weak_ui = ui.as_weak();
+    let runtime_test = runtime.clone(); let weak_test = ui.as_weak();
     ui.on_test_connection(move |host, port| {
-        let host_string = host.to_string();
-        let port_number = port as u16;
-        if let Some(ui) = weak_ui.upgrade() {
-            ui.set_connection_status("Forbinder…".into());
-        }
-
-        let weak_ui_connected = weak_ui.clone();
-        let weak_ui_disconnected = weak_ui.clone();
-        let display_host = host_string.clone();
-        runtime_for_connect.spawn(async move {
-            let result = esphome::connect_and_monitor(
-                &host_string,
-                port_number,
-                move || {
-                    let display_host = display_host.clone();
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = weak_ui_connected.upgrade() {
-                            ui.set_connection_status(
-                                format!("Forbundet til {display_host}:{port_number}").into()
-                            );
-                        }
-                    });
-                },
-            ).await;
-
-            if let Err(error) = result {
-                let _ = slint::invoke_from_event_loop(move || {
-                    if let Some(ui) = weak_ui_disconnected.upgrade() {
-                        ui.set_connection_status(format!("Afbrudt: {error}").into());
-                    }
-                });
+        let host = host.to_string(); let weak = weak_test.clone();
+        if let Some(ui) = weak.upgrade() { ui.set_connection_status("Forbinder…".into()); }
+        runtime_test.spawn(async move {
+            match esphome::discover_covers(&host, port as u16).await {
+                Ok(covers) => { let message = format!("Forbundet. Fandt {} cover-enheder.", covers.len()); let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(message.into()); } }); }
+                Err(error) => { let _ = slint::invoke_from_event_loop(move || { if let Some(ui) = weak.upgrade() { ui.set_connection_status(format!("Afbrudt: {error}").into()); } }); }
             }
         });
     });
@@ -145,35 +168,19 @@ fn run_app() {
     ui.run().expect("Slint event loop failed");
 }
 
-fn app_version() -> String {
-    option_env!("VELUX_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string()
-}
+fn app_version() -> String { option_env!("VELUX_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string() }
 
 async fn check_latest_release(current: &str) -> String {
-    let client = match reqwest::Client::builder()
-        .user_agent("Velux-Control-Android")
-        .timeout(std::time::Duration::from_secs(12))
-        .build() {
-        Ok(client) => client,
-        Err(error) => return format!("Kunne ikke starte opdateringstjek: {error}"),
+    let client = match reqwest::Client::builder().user_agent("Velux-Control-Android").timeout(std::time::Duration::from_secs(12)).build() {
+        Ok(c) => c, Err(e) => return format!("Kunne ikke starte opdateringstjek: {e}"),
     };
     let response = match client.get("https://api.github.com/repos/0304mattidk-source/Velux-Control/releases/latest").send().await {
-        Ok(response) => response,
-        Err(error) => return format!("Opdateringstjek fejlede: {error}"),
+        Ok(r) => r, Err(e) => return format!("Opdateringstjek fejlede: {e}"),
     };
-    if !response.status().is_success() {
-        return format!("GitHub svarede med HTTP {}", response.status());
-    }
-    let release: serde_json::Value = match response.json().await {
-        Ok(value) => value,
-        Err(error) => return format!("Kunne ikke læse versionsinfo: {error}"),
-    };
+    if !response.status().is_success() { return format!("GitHub svarede med HTTP {}", response.status()); }
+    let release: serde_json::Value = match response.json().await { Ok(v) => v, Err(e) => return format!("Kunne ikke læse versionsinfo: {e}") };
     let latest = release.get("tag_name").and_then(|v| v.as_str()).unwrap_or("");
     let url = release.get("html_url").and_then(|v| v.as_str()).unwrap_or("https://github.com/0304mattidk-source/Velux-Control/releases");
     if latest.is_empty() { return "Ingen udgivelse fundet.".into(); }
-    if latest == current {
-        format!("Du har den nyeste version ({latest}).")
-    } else {
-        format!("Ny version fundet: {latest}. Se og hent den her: {url}")
-    }
+    if latest == current { format!("Du har den nyeste version ({latest}).") } else { format!("Ny version fundet: {latest}. Hent den her: {url}") }
 }

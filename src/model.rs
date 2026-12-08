@@ -8,16 +8,12 @@ pub struct Blind {
     pub position: u8,
     pub last_action: String,
     pub group: Option<String>,
+    #[serde(default)]
+    pub cover_key: Option<u32>,
+    #[serde(default)]
+    pub cover_object_id: Option<String>,
 }
-
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct BlindGroup {
-    pub name: String,
-    pub members: Vec<String>,
-}
-
+pub struct BlindGroup { pub name: String, pub members: Vec<String> }
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
-pub struct AppConfig {
-    pub blinds: Vec<Blind>,
-    pub groups: Vec<BlindGroup>,
-}
+pub struct AppConfig { pub blinds: Vec<Blind>, pub groups: Vec<BlindGroup> }
