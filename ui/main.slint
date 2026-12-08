@@ -19,7 +19,7 @@ component VCButton inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    TouchArea { id: touch; x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.clicked(); } }
+    touch := TouchArea { x: 0px; y: 0px; width: parent.width; height: parent.height; clicked => { root.clicked(); } }
 }
 
 component VCTextField inherits Rectangle {
@@ -31,8 +31,7 @@ component VCTextField inherits Rectangle {
     border-width: input.has-focus ? 2px : 1px;
     border-color: input.has-focus ? #6488b1 : #d7e1ed;
     clip: true;
-    TextInput {
-        id: input;
+    input := TextInput {
         x: 13px; y: 0px; width: parent.width - 26px; height: parent.height;
         text <=> root.text;
         color: #233750;
