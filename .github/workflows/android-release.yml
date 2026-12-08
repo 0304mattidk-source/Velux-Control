@@ -46,6 +46,8 @@ jobs:
         run: cargo install --locked cargo-apk2
 
       - name: Build Android APK
+        env:
+          VELUX_APP_VERSION: v0.1.${{ github.run_number }}
         run: cargo apk2 build --target aarch64-linux-android --lib
 
       - name: Prepare release files
