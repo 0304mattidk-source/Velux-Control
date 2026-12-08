@@ -93,12 +93,12 @@ export component MainWindow inherits Window {
     property <int> page: 0;
 
     Rectangle {
-        x: 0px; y: 0px; width: parent.width; height: 94px; background: #edf2f8;
+        x: 0px; y: root.safe-area-insets.top; width: parent.width; height: 94px; background: #edf2f8;
         Text { x: 22px; y: 18px; text: "Velux Control"; color: #17263b; font-size: 25px; font-weight: 800; }
         Text { x: 23px; y: 51px; text: page == 0 ? "Dit hjem" : page == 1 ? "Dine grupper" : page == 2 ? "Dine enheder" : "Indstillinger"; color: #7b8ba1; font-size: 13px; }
     }
     if root.page == 0 : Flickable {
-        x: 0px; y: 96px; width: parent.width; height: parent.height - 184px;
+        x: 0px; y: root.safe-area-insets.top + 96px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
         content-width: self.width; content-height: 1800px; interactive: true;
         VerticalLayout { width: root.width; height: 1800px;
             padding: 14px; spacing: 13px;
@@ -116,7 +116,7 @@ export component MainWindow inherits Window {
         }
     }
     if root.page == 1 : Flickable {
-        x: 0px; y: 100px; width: parent.width; height: parent.height - 188px;
+        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width; content-height: 1800px; interactive: true;
         VerticalLayout { width: root.width; height: 1800px;
             padding: 18px; spacing: 12px;
@@ -138,7 +138,7 @@ export component MainWindow inherits Window {
         }
     }
     if root.page == 2 : Flickable {
-        x: 0px; y: 100px; width: parent.width; height: parent.height - 188px;
+        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width; content-height: 1800px; interactive: true;
         VerticalLayout { width: root.width; height: 1800px;
             padding: 18px; spacing: 12px;
@@ -155,7 +155,7 @@ export component MainWindow inherits Window {
         }
     }
     if root.page == 3 : Flickable {
-        x: 0px; y: 100px; width: parent.width; height: parent.height - 188px;
+        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width; content-height: 1800px; interactive: true;
         VerticalLayout { width: root.width; height: 1800px;
             padding: 18px; spacing: 12px;
@@ -189,7 +189,7 @@ export component MainWindow inherits Window {
         }
     }
     Rectangle {
-        x: (parent.width - 344px) / 2; y: parent.height - 76px; width: 344px; height: 58px;
+        x: (parent.width - 344px) / 2; y: parent.height - root.safe-area-insets.bottom - 76px; width: 344px; height: 58px;
         background: #ffffffc9; border-radius: 29px; border-width: 1px; border-color: #ffffff;
         drop-shadow-color: #233b561c; drop-shadow-blur: 20px; drop-shadow-offset-y: 5px;
         HorizontalLayout {
