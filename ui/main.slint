@@ -184,11 +184,10 @@ export component MainWindow inherits Window {
         }
     }
     if root.page == 3 : Flickable {
-        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
-        content-width: self.width; content-height: 760px; interactive: true;
-        VerticalLayout { width: root.width; height: 740px; padding: 14px; spacing: 12px;
-            Text { text: "Indstillinger"; color: #273951; font-size: 20px; font-weight: 700; }
-            Rectangle { width: parent.width; height: 124px; background: #ffffffc9; border-radius: 22px;
+        x: 0px; y: root.safe-area-insets.top + 88px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 172px;
+        content-width: self.width; content-height: 620px; interactive: true;
+        VerticalLayout { width: root.width; height: 600px; padding: 14px; spacing: 12px;
+            Rectangle { width: parent.width - 28px; height: 160px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Text { text: "Softwareopdateringer"; color: #273951; font-size: 16px; font-weight: 700; }
                     Text { text: root.app_version; color: #8390a2; font-size: 11px; }
@@ -200,18 +199,18 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-            Rectangle { width: parent.width; height: 190px; background: #ffffffc9; border-radius: 22px;
+            Rectangle { width: parent.width - 28px; height: 210px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 8px;
                     Text { text: "ESP32-forbindelse"; color: #273951; font-size: 16px; font-weight: 700; }
                     LineEdit { text <=> root.esp_host; placeholder-text: "ESP32 IP-adresse"; }
                     HorizontalLayout {
-                        VCButton { width: 145px; label: "Find gardiner"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
-                        VCButton { width: 145px; label: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
+                        VCButton { width: (parent.width - 10px) / 2; label: "Find gardiner"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
+                        VCButton { width: (parent.width - 10px) / 2; label: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
                     }
                     Text { text: root.connection_status; color: #527b68; font-size: 12px; wrap: word-wrap; }
                 }
             }
-            Rectangle { width: parent.width; height: 84px; background: #ffffffc9; border-radius: 22px;
+            Rectangle { width: parent.width - 28px; height: 84px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 5px;
                     Text { text: "Om Velux Control"; color: #273951; font-size: 15px; font-weight: 700; }
                     Text { text: "Opdateringer kræver din godkendelse. Licenser findes i THIRD_PARTY_NOTICES.md."; color: #8492a4; font-size: 11px; wrap: word-wrap; }
