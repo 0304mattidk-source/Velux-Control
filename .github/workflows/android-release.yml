@@ -1,0 +1,75 @@
+name: Build Android APK and publish release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    name: Build Android APK
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and NDK
+        shell: bash
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+          echo "ANDROID_NDK_ROOT=${ANDROID_HOME}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Cache Rust build files
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-apk2
+        run: cargo install --locked cargo-apk2
+
+      - name: Build Android APK
+        run: cargo apk2 build --target aarch64-linux-android --lib
+
+      - name: Prepare release files
+        shell: bash
+        run: |
+          mkdir -p release-files
+          apk_file=$(find target/debug/apk -maxdepth 1 -type f -name '*.apk' -print -quit)
+          if [ -z "$apk_file" ]; then
+            echo "No APK found in target/debug/apk" >&2
+            exit 1
+          fi
+          cp "$apk_file" release-files/Velux-Control.apk
+          git archive --format=zip --output=release-files/Velux-Control-source.zip HEAD
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Velux-Control-Android
+          path: release-files/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release-files/Velux-Control.apk
+            release-files/Velux-Control-source.zip

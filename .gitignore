@@ -1,0 +1,6 @@
+/target/
+*.apk
+*.aab
+.DS_Store
+.idea/
+.vscode/
