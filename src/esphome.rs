@@ -1,13 +1,11 @@
 use esphome_native_api::esphomeapi::EspHomeApi;
 use esphome_native_api::parser::ProtoMessage;
 use esphome_native_api::proto::{
-    AuthenticationRequest, AuthenticationResponse, CoverCommandRequest, CoverStateResponse,
+    CoverCommandRequest, CoverStateResponse,
     DeviceInfoRequest, DeviceInfoResponse, DisconnectRequest, ListEntitiesRequest,
     SubscribeStatesRequest,
 };
 use tokio::net::TcpStream;
-use tokio::io::AsyncWriteExt;
-use prost::Message;
 use tokio::time::{timeout, Duration};
 
 #[derive(Clone, Debug)]
@@ -15,64 +13,24 @@ pub struct DiscoveredCover {
     pub name: String, pub object_id: String, pub key: u32,
     pub supports_position: bool, pub supports_stop: bool,
 }
-fn write_varint(mut value: u32, out: &mut Vec<u8>) {
-    while value >= 0x80 { out.push((value as u8) | 0x80); value >>= 7; }
-    out.push(value as u8);
-}
-
 fn api_client() -> Result<EspHomeApi, String> {
     EspHomeApi::builder().name("Velux Control Android".to_string()).build()
         .map_err(|e| format!("ESPHome API-klient kunne ikke oprettes: {e}"))
 }
 async fn connect(host: &str, port: u16) -> Result<(esphome_native_api::Connection, tokio::sync::broadcast::Receiver<ProtoMessage>), String> {
     let address = format!("{host}:{port}");
-    let mut stream = TcpStream::connect(&address).await.map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
+    let stream = TcpStream::connect(&address).await
+        .map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
 
-    // ESPHome's plaintext native API is client-initiated: the client must send
-    // the 0x00 marker + HelloRequest before the server sends anything.
-    // esphome-native-api 3.0.0 currently waits for a server preamble first,
-    // which deadlocks against ESPHome 2026.11.x (server waits for HelloRequest).
-    // Send the initial plaintext HelloRequest ourselves, then hand the stream
-    // to the crate so it can frame and route all subsequent messages.
-    let hello = esphome_native_api::proto::HelloRequest {
-        client_info: "Velux Control Android".to_string(),
-        api_version_major: 1,
-        api_version_minor: 10,
-        outgoing_connection_target: false,
-    };
-    let payload = hello.encode_to_vec();
-    let mut frame = Vec::with_capacity(payload.len() + 8);
-    frame.push(0x00); // plaintext indicator
-    write_varint(payload.len() as u32, &mut frame);
-    write_varint(1, &mut frame); // HelloRequest message type
-    frame.extend_from_slice(&payload);
-    stream.write_all(&frame).await
-        .map_err(|e| format!("Kunne ikke sende ESPHome HelloRequest: {e}"))?;
-    stream.flush().await
-        .map_err(|e| format!("Kunne ikke færdiggøre ESPHome HelloRequest: {e}"))?;
-
-    let connection = api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
+    // EspHomeApi::start performs the complete native API handshake itself:
+    // encryption detection, Hello exchange, and message routing. Do not send
+    // a second HelloRequest manually. ESPHome 2026.1+ no longer supports
+    // the legacy password AuthenticationRequest.
+    let connection = timeout(Duration::from_secs(10), api_client()?.start(stream)).await
+        .map_err(|_| "Timeout under ESPHome-handshake (10 sekunder)".to_string())?
+        .map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
     let tx = connection.sender();
     let mut rx = connection.receiver();
-
-    // Complete ESPHome's mandatory post-Hello exchange before entity requests.
-    // The HelloResponse can arrive before receiver() is subscribed, so we do
-    // not wait for it here; TCP ordering guarantees it precedes these replies.
-    tx.send(ProtoMessage::AuthenticationRequest(AuthenticationRequest { password: String::new() })).await
-        .map_err(|e| format!("Kunne ikke sende ESPHome AuthenticationRequest: {e}"))?;
-    timeout(Duration::from_secs(5), async {
-        loop {
-            match rx.recv().await {
-                Ok(ProtoMessage::AuthenticationResponse(AuthenticationResponse { invalid_password })) => {
-                    if invalid_password { return Err("ESP32 afviste den tomme API-adgangskode".to_string()); }
-                    return Ok(());
-                }
-                Ok(_) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Err("ESP32 lukkede forbindelsen under godkendelse".to_string()),
-            }
-        }
-    }).await.map_err(|_| "Timeout under ESPHome-godkendelse".to_string())??;
 
     tx.send(ProtoMessage::DeviceInfoRequest(DeviceInfoRequest {})).await
         .map_err(|e| format!("Kunne ikke hente ESP32-enhedsinfo: {e}"))?;
@@ -110,6 +68,7 @@ pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCove
         }
     }).await;
     let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest { reason: 0 })).await;
+    let _ = timeout(Duration::from_secs(2), connection.wait()).await;
     if result.is_err() { return Err("Tidsfristen udløb, mens ESP32 sendte enhedslisten".into()); }
     Ok(covers)
 }
@@ -141,5 +100,6 @@ pub async fn control_cover(host: &str, port: u16, key: u32, action: CoverAction)
         }
     }).await.unwrap_or(None);
     let _ = tx.send(ProtoMessage::DisconnectRequest(DisconnectRequest { reason: 0 })).await;
+    let _ = timeout(Duration::from_secs(2), connection.wait()).await;
     Ok(state)
 }

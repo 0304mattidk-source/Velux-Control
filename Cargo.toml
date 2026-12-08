@@ -13,7 +13,6 @@ name = "velux-control-preview"
 path = "src/main.rs"
 
 [dependencies]
-prost = "0.13"
 slint = { version = "1.19", features = ["backend-android-activity-06"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
