@@ -65,7 +65,7 @@ component GroupTile inherits Rectangle {
     Text { x: 16px; y: 12px; text: root.group_name; color: #23344b; font-size: 16px; font-weight: 700; }
     Text { x: 16px; y: 37px; text: root.member_count + " gardiner · " + root.members; color: #718198; font-size: 11px; }
     HorizontalLayout {
-        x: parent.width - 142px; y: 13px; width: 130px; height: 34px; spacing: 4px;
+        x: parent.width - 196px; y: 13px; width: 184px; height: 34px; spacing: 3px;
         Button { text: "↑"; clicked => { root.move_up(); } }
         Button { text: "↓"; clicked => { root.move_down(); } }
         Button { text: "Rediger"; clicked => { root.edit_group(); } }
