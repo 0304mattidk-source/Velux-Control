@@ -5,6 +5,8 @@ use esphome_native_api::proto::{
     ListEntitiesDoneResponse, ListEntitiesRequest, SubscribeStatesRequest,
 };
 use tokio::net::TcpStream;
+use tokio::io::AsyncWriteExt;
+use prost::Message;
 use tokio::time::{timeout, Duration};
 
 #[derive(Clone, Debug)]
@@ -12,13 +14,42 @@ pub struct DiscoveredCover {
     pub name: String, pub object_id: String, pub key: u32,
     pub supports_position: bool, pub supports_stop: bool,
 }
+fn write_varint(mut value: u32, out: &mut Vec<u8>) {
+    while value >= 0x80 { out.push((value as u8) | 0x80); value >>= 7; }
+    out.push(value as u8);
+}
+
 fn api_client() -> Result<EspHomeApi, String> {
     EspHomeApi::builder().name("Velux Control Android".to_string()).build()
         .map_err(|e| format!("ESPHome API-klient kunne ikke oprettes: {e}"))
 }
 async fn connect(host: &str, port: u16) -> Result<esphome_native_api::Connection, String> {
     let address = format!("{host}:{port}");
-    let stream = TcpStream::connect(&address).await.map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
+    let mut stream = TcpStream::connect(&address).await.map_err(|e| format!("TCP-forbindelse til {address} fejlede: {e}"))?;
+
+    // ESPHome's plaintext native API is client-initiated: the client must send
+    // the 0x00 marker + HelloRequest before the server sends anything.
+    // esphome-native-api 3.0.0 currently waits for a server preamble first,
+    // which deadlocks against ESPHome 2026.11.x (server waits for HelloRequest).
+    // Send the initial plaintext HelloRequest ourselves, then hand the stream
+    // to the crate so it can frame and route all subsequent messages.
+    let hello = esphome_native_api::proto::HelloRequest {
+        client_info: "Velux Control Android".to_string(),
+        api_version_major: 1,
+        api_version_minor: 10,
+        outgoing_connection_target: false,
+    };
+    let payload = hello.encode_to_vec();
+    let mut frame = Vec::with_capacity(payload.len() + 8);
+    frame.push(0x00); // plaintext indicator
+    write_varint(payload.len() as u32, &mut frame);
+    write_varint(1, &mut frame); // HelloRequest message type
+    frame.extend_from_slice(&payload);
+    stream.write_all(&frame).await
+        .map_err(|e| format!("Kunne ikke sende ESPHome HelloRequest: {e}"))?;
+    stream.flush().await
+        .map_err(|e| format!("Kunne ikke færdiggøre ESPHome HelloRequest: {e}"))?;
+
     api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))
 }
 pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCover>, String> {
