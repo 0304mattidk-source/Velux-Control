@@ -28,18 +28,27 @@ component VCTextField inherits Rectangle {
     height: 48px;
     background: #ffffff;
     border-radius: 13px;
-    border-width: 1px;
-    border-color: #d7e1ed;
+    border-width: input.has-focus ? 2px : 1px;
+    border-color: input.has-focus ? #6488b1 : #d7e1ed;
+    clip: true;
     TextInput {
+        id: input;
         x: 13px; y: 0px; width: parent.width - 26px; height: parent.height;
         text <=> root.text;
-        placeholder-text: root.placeholder;
         color: #233750;
         font-size: 14px;
+        font-weight: 500;
         vertical-alignment: center;
-        cursor-color: #315f91;
+        text-cursor-width: 2px;
         selection-background-color: #c9d9ed;
         selection-foreground-color: #17263b;
+    }
+    if root.text == "" && !input.has-focus : Text {
+        x: 13px; y: 0px; width: parent.width - 26px; height: parent.height;
+        text: root.placeholder;
+        color: #8795a7;
+        font-size: 14px;
+        vertical-alignment: center;
     }
 }
 
