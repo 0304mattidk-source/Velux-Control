@@ -172,13 +172,13 @@ export component MainWindow inherits Window {
         VerticalLayout { width: root.width; height: 1800px; padding: 18px; spacing: 12px;
             Text { text: "Gardiner"; color: #273951; font-size: 20px; font-weight: 700; }
             Text { text: "Alle cover-enheder, som findes på din ESP32, tilføjes automatisk. Du kan bagefter ændre navn eller fjerne dem."; color: #78889d; font-size: 13px; wrap: word-wrap; }
-            Button { text: "Søg efter gardiner på ESP32"; clicked => { root.discover_covers(root.esp_host, 6053); } }
+            VCButton { width: parent.width - 36px; label: "Søg efter gardiner på ESP32"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
             for blind in root.blinds : Rectangle {
                 width: parent.width; height: 78px; background: #ffffffc9; border-radius: 18px;
                 Text { x: 14px; y: 10px; text: blind.name; color: #273951; font-size: 14px; font-weight: 700; }
                 Text { x: 14px; y: 36px; text: blind.linked ? "Forbundet · " + blind.host : "Ikke tilknyttet"; color: #8390a2; font-size: 11px; }
-                Button { x: parent.width - 156px; y: 21px; width: 68px; text: "Omdøb"; clicked => { root.rename_old_name = blind.name; root.new_blind_name = blind.name; root.show_rename_dialog = true; } }
-                Button { x: parent.width - 80px; y: 21px; width: 68px; text: "Slet"; clicked => { root.delete_blind(blind.name); } }
+                VCButton { x: parent.width - 156px; y: 21px; width: 68px; height: 36px; label: "Omdøb"; clicked => { root.rename_old_name = blind.name; root.new_blind_name = blind.name; root.show_rename_dialog = true; } }
+                VCButton { x: parent.width - 80px; y: 21px; width: 68px; height: 36px; label: "Slet"; clicked => { root.delete_blind(blind.name); } }
             }
             if root.blinds.length == 0 : Text { text: "Ingen gardiner fundet endnu. Brug søgeknappen ovenfor."; color: #8390a2; }
         }
@@ -265,8 +265,8 @@ export component MainWindow inherits Window {
         VerticalLayout { padding: 18px; spacing: 12px;
             Text { text: "Omdøb gardin"; color: #1d2e45; font-size: 20px; font-weight: 800; }
             LineEdit { text <=> root.new_blind_name; placeholder-text: "Nyt navn"; }
-            VCButton { width: parent.width; label: "Gem navn"; primary: true; clicked => { root.rename_blind(root.rename_old_name, root.new_blind_name); root.show_rename_dialog = false; } }
-            VCButton { width: parent.width; label: "Annuller"; clicked => { root.show_rename_dialog = false; } }
+            VCButton { width: parent.width - 36px; label: "Gem navn"; primary: true; clicked => { root.rename_blind(root.rename_old_name, root.new_blind_name); root.show_rename_dialog = false; } }
+            VCButton { width: parent.width - 36px; label: "Annuller"; clicked => { root.show_rename_dialog = false; } }
         }
     }
     if root.show_update_popup : Rectangle {
@@ -302,9 +302,9 @@ export component MainWindow inherits Window {
                     Text { x: 9px; y: 8px; width: parent.width - 18px; text: root.update_log; color: #53647b; font-size: 10px; wrap: word-wrap; }
                 }
             }
-            if !root.update_installing : Button { text: "Installer opdatering"; clicked => { root.download_update(); } }
-            if root.update_installing : Button { text: "Luk"; clicked => { root.dismiss_update(); } }
-            if !root.update_installing : Button { text: "Senere"; clicked => { root.dismiss_update(); } }
+            if !root.update_installing : VCButton { width: parent.width; label: "Installer opdatering"; primary: true; clicked => { root.download_update(); } }
+            if root.update_installing : VCButton { width: parent.width; label: "Luk"; clicked => { root.dismiss_update(); } }
+            if !root.update_installing : VCButton { width: parent.width; label: "Senere"; clicked => { root.dismiss_update(); } }
         }
     }
     Rectangle {
