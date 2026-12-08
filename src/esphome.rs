@@ -1,7 +1,8 @@
 use esphome_native_api::esphomeapi::EspHomeApi;
 use esphome_native_api::parser::ProtoMessage;
 use esphome_native_api::proto::{
-    CoverCommandRequest, CoverStateResponse, DisconnectRequest, HelloResponse, ListEntitiesCoverResponse,
+    AuthenticationRequest, AuthenticationResponse, CoverCommandRequest, CoverStateResponse,
+    DeviceInfoRequest, DeviceInfoResponse, DisconnectRequest, ListEntitiesCoverResponse,
     ListEntitiesDoneResponse, ListEntitiesRequest, SubscribeStatesRequest,
 };
 use tokio::net::TcpStream;
@@ -51,20 +52,42 @@ async fn connect(host: &str, port: u16) -> Result<(esphome_native_api::Connectio
         .map_err(|e| format!("Kunne ikke færdiggøre ESPHome HelloRequest: {e}"))?;
 
     let connection = api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
-    // The crate starts its transport loops before the ESPHome Hello exchange is
-    // complete. Wait for HelloResponse before sending any entity/state request.
+    let connection = api_client()?.start(stream).await.map_err(|e| format!("ESPHome API-handshake fejlede: {e}"))?;
+    let tx = connection.sender();
     let mut rx = connection.receiver();
+
+    // Complete ESPHome's mandatory post-Hello exchange before entity requests.
+    // The HelloResponse can arrive before receiver() is subscribed, so we do
+    // not wait for it here; TCP ordering guarantees it precedes these replies.
+    tx.send(ProtoMessage::AuthenticationRequest(AuthenticationRequest { password: String::new() })).await
+        .map_err(|e| format!("Kunne ikke sende ESPHome AuthenticationRequest: {e}"))?;
     timeout(Duration::from_secs(5), async {
         loop {
             match rx.recv().await {
-                Ok(ProtoMessage::HelloResponse(HelloResponse { .. })) => return Ok(()),
-                Ok(ProtoMessage::DisconnectResponse(_)) => return Err("ESP32 afbrød under Hello-handshaket".to_string()),
+                Ok(ProtoMessage::AuthenticationResponse(AuthenticationResponse { invalid_password })) => {
+                    if invalid_password { return Err("ESP32 afviste den tomme API-adgangskode".to_string()); }
+                    return Ok(());
+                }
                 Ok(_) => continue,
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Err("ESP32 lukkede API-forbindelsen under Hello-handshaket".to_string()),
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Err("ESP32 lukkede forbindelsen under godkendelse".to_string()),
             }
         }
-    }).await.map_err(|_| "Timeout: ESP32 sendte ikke HelloResponse".to_string())??;
+    }).await.map_err(|_| "Timeout under ESPHome-godkendelse".to_string())??;
+
+    tx.send(ProtoMessage::DeviceInfoRequest(DeviceInfoRequest {})).await
+        .map_err(|e| format!("Kunne ikke hente ESP32-enhedsinfo: {e}"))?;
+    timeout(Duration::from_secs(5), async {
+        loop {
+            match rx.recv().await {
+                Ok(ProtoMessage::DeviceInfoResponse(DeviceInfoResponse { .. })) => return Ok(()),
+                Ok(_) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return Err("ESP32 lukkede forbindelsen under enhedsinfo".to_string()),
+            }
+        }
+    }).await.map_err(|_| "Timeout ved hentning af ESP32-enhedsinfo".to_string())??;
+
     Ok((connection, rx))
 }
 pub async fn discover_covers(host: &str, port: u16) -> Result<Vec<DiscoveredCover>, String> {
