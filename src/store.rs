@@ -38,6 +38,54 @@ impl AppStore {
             let copy = cfg.clone(); self.save_locked(&copy);
         }
     }
+    pub fn upsert_cover(&self, name: &str, host: &str, port: u16, key: u32, object_id: &str) {
+        if let Ok(mut cfg) = self.config.lock() {
+            if let Some(b) = cfg.blinds.iter_mut().find(|b| b.cover_object_id.as_deref() == Some(object_id)) {
+                b.host = host.into(); b.port = port; b.cover_key = Some(key);
+            } else {
+                let mut candidate = name.trim().to_string();
+                if candidate.is_empty() { candidate = object_id.to_string(); }
+                let base = candidate.clone();
+                let mut suffix = 2;
+                while cfg.blinds.iter().any(|b| b.name == candidate) {
+                    candidate = format!("{base} {suffix}"); suffix += 1;
+                }
+                cfg.blinds.push(Blind { name: candidate, host: host.into(), port, position: 0,
+                    last_action: "Fundet på ESP32".into(), group: None,
+                    cover_key: Some(key), cover_object_id: Some(object_id.into()) });
+            }
+            let copy = cfg.clone(); self.save_locked(&copy);
+        }
+    }
+    pub fn rename_blind(&self, old_name: &str, new_name: &str) -> Result<(), String> {
+        let new_name = new_name.trim();
+        if new_name.is_empty() { return Err("Navnet må ikke være tomt.".into()); }
+        let mut cfg = self.config.lock().map_err(|_| "Kunne ikke åbne konfigurationen.".to_string())?;
+        if cfg.blinds.iter().any(|b| b.name == new_name && b.name != old_name) { return Err("Et gardin med det navn findes allerede.".into()); }
+        let blind = cfg.blinds.iter_mut().find(|b| b.name == old_name).ok_or("Gardinet blev ikke fundet.")?;
+        blind.name = new_name.into();
+        for group in &mut cfg.groups { for member in &mut group.members { if member == old_name { *member = new_name.into(); } } }
+        let copy = cfg.clone(); self.save_locked(&copy); Ok(())
+    }
+    pub fn rename_group(&self, old_name: &str, new_name: &str) -> Result<(), String> {
+        let new_name = new_name.trim();
+        if new_name.is_empty() { return Err("Gruppen skal have et navn.".into()); }
+        let mut cfg = self.config.lock().map_err(|_| "Kunne ikke åbne konfigurationen.".to_string())?;
+        if cfg.groups.iter().any(|g| g.name == new_name && g.name != old_name) { return Err("En gruppe med det navn findes allerede.".into()); }
+        let group = cfg.groups.iter_mut().find(|g| g.name == old_name).ok_or("Gruppen blev ikke fundet.")?;
+        group.name = new_name.into();
+        for b in &mut cfg.blinds { if b.group.as_deref() == Some(old_name) { b.group = Some(new_name.into()); } }
+        let copy = cfg.clone(); self.save_locked(&copy); Ok(())
+    }
+    pub fn remove_from_group(&self, blind_name: &str, group_name: &str) {
+        if let Ok(mut cfg) = self.config.lock() {
+            if let Some(group) = cfg.groups.iter_mut().find(|g| g.name == group_name) { group.members.retain(|m| m != blind_name); }
+            if let Some(b) = cfg.blinds.iter_mut().find(|b| b.name == blind_name) {
+                if b.group.as_deref() == Some(group_name) { b.group = None; }
+            }
+            let copy = cfg.clone(); self.save_locked(&copy);
+        }
+    }
     pub fn bind_cover(&self, name: &str, key: u32, object_id: &str) {
         if let Ok(mut cfg) = self.config.lock() {
             if let Some(b) = cfg.blinds.iter_mut().find(|b| b.name == name) {
