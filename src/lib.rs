@@ -5,6 +5,7 @@ mod esphome;
 slint::include_modules!();
 
 use std::sync::{Arc, atomic::{AtomicU64, Ordering}};
+use std::rc::Rc;
 use tokio::runtime::Runtime;
 
 #[cfg(target_os = "android")]
