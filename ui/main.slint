@@ -1,4 +1,17 @@
-import { Button, Slider, LineEdit } from "std-widgets.slint";
+import { Button, Slider, LineEdit, ProgressIndicator } from "std-widgets.slint";
+
+component VCButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    callback clicked();
+    height: 44px;
+    background: root.primary ? #315f91 : #e3ebf5;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: root.primary ? #315f91 : #d2deeb;
+    Text { text: root.label; color: root.primary ? #ffffff : #29435f; font-size: 13px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    TouchArea { clicked => { root.clicked(); } }
+}
 
 export struct BlindItem { name: string, host: string, position: int, group_name: string, linked: bool }
 export struct GroupItem { name: string, members: string, member_count: int }
@@ -105,6 +118,7 @@ export component MainWindow inherits Window {
     in-out property <string> editing_group_name: "";
     in-out property <string> rename_old_name: "";
     in-out property <bool> show_group_editor: false;
+    in-out property <bool> update_checking: false;
     in-out property <bool> show_rename_dialog: false;
     property <int> page: 0;
 
@@ -171,16 +185,20 @@ export component MainWindow inherits Window {
         }
     }
     if root.page == 3 : Flickable {
-        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
-        content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: root.width; height: 1800px; padding: 18px; spacing: 14px;
+        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
+        content-width: self.width; content-height: 760px; interactive: true;
+        VerticalLayout { width: root.width; height: 740px; padding: 14px; spacing: 12px;
             Text { text: "Indstillinger"; color: #273951; font-size: 20px; font-weight: 700; }
             Rectangle { width: parent.width; height: 124px; background: #ffffffc9; border-radius: 22px;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Text { text: "Softwareopdateringer"; color: #273951; font-size: 16px; font-weight: 700; }
                     Text { text: root.app_version; color: #8390a2; font-size: 11px; }
                     Text { text: root.update_status; color: #61758f; font-size: 12px; wrap: word-wrap; }
-                    Button { text: "Søg efter opdateringer"; clicked => { root.check_updates(); } }
+                    HorizontalLayout {
+                        spacing: 9px;
+                        VCButton { width: 190px; label: root.update_checking ? "Søger..." : "Søg efter opdateringer"; primary: true; clicked => { if !root.update_checking { root.check_updates(); } } }
+                        if root.update_checking : ProgressIndicator { width: 26px; height: 26px; indeterminate: true; }
+                    }
                 }
             }
             Rectangle { width: parent.width; height: 190px; background: #ffffffc9; border-radius: 22px;
@@ -188,8 +206,8 @@ export component MainWindow inherits Window {
                     Text { text: "ESP32-forbindelse"; color: #273951; font-size: 16px; font-weight: 700; }
                     LineEdit { text <=> root.esp_host; placeholder-text: "ESP32 IP-adresse"; }
                     HorizontalLayout {
-                        Button { text: "Find gardiner"; clicked => { root.discover_covers(root.esp_host, 6053); } }
-                        Button { text: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
+                        VCButton { width: 145px; label: "Find gardiner"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
+                        VCButton { width: 145px; label: "Test forbindelse"; clicked => { root.test_connection(root.esp_host, 6053); } }
                     }
                     Text { text: root.connection_status; color: #527b68; font-size: 12px; wrap: word-wrap; }
                 }
@@ -203,8 +221,9 @@ export component MainWindow inherits Window {
         }
     }
     if root.show_group_editor : Rectangle {
-        x: 16px; y: (parent.height - 520px) / 2; width: parent.width - 32px; height: 520px;
-        background: #edf3faee; border-radius: 28px; border-width: 0px;
+        x: 16px; y: (parent.height - 540px) / 2; width: parent.width - 32px; height: 540px;
+        background: #f7faff; border-radius: 26px; border-width: 1px; border-color: #dce6f1;
+        drop-shadow-color: #172b451c; drop-shadow-blur: 24px; drop-shadow-offset-y: 8px;
         VerticalLayout { padding: 18px; spacing: 10px;
             HorizontalLayout {
                 Text { text: root.editing_group_name == "" ? "Ny gruppe" : "Rediger gruppe"; color: #1d2e45; font-size: 21px; font-weight: 800; }
@@ -227,25 +246,29 @@ export component MainWindow inherits Window {
                 }
             }
             Text { text: "Vælg gardiner"; color: #273951; font-size: 14px; font-weight: 700; }
+            Text { text: "Tryk på Tilføj eller Fjern for at ændre gruppens medlemmer."; color: #78889d; font-size: 11px; wrap: word-wrap; }
             Flickable {
                 width: parent.width; height: 300px; content-width: self.width; content-height: 700px;
                 VerticalLayout { width: parent.width; spacing: 7px;
                     for blind in root.blinds : Rectangle {
-                        width: parent.width; height: 46px; background: #ffffffb8; border-radius: 12px;
-                        Text { x: 10px; y: 13px; text: blind.name; color: #2b3c52; font-size: 12px; }
-                        Button {
-                            x: parent.width - 104px; y: 6px; width: 94px; height: 34px;
-                            text: blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj";
-                            enabled: root.editing_group_name != "";
+                        width: parent.width; height: 50px; background: #ffffff; border-radius: 13px; border-width: 1px; border-color: #e0e8f1;
+                        Text { x: 12px; y: 15px; text: blind.name; color: #2b3c52; font-size: 13px; font-weight: 600; }
+                        Text { x: parent.width - 132px; y: 16px; text: blind.group_name == root.editing_group_name ? "✓ I gruppen" : "Ikke valgt"; color: blind.group_name == root.editing_group_name ? #27845f : #8492a4; font-size: 11px; }
+                        VCButton {
+                            x: parent.width - 90px; y: 7px; width: 78px; height: 36px;
+                            label: blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj";
+                            primary: blind.group_name != root.editing_group_name;
                             clicked => {
-                                if blind.group_name == root.editing_group_name { root.remove_group_member(blind.name, root.editing_group_name); }
-                                else { root.add_group_member(blind.name, root.editing_group_name); }
+                                if root.editing_group_name != "" {
+                                    if blind.group_name == root.editing_group_name { root.remove_group_member(blind.name, root.editing_group_name); }
+                                    else { root.add_group_member(blind.name, root.editing_group_name); }
+                                }
                             }
                         }
                     }
                 }
             }
-            Button { text: "Færdig"; clicked => { root.show_group_editor = false; } }
+            VCButton { width: parent.width; label: "Færdig"; primary: true; clicked => { root.show_group_editor = false; } }
         }
     }
     if root.show_rename_dialog : Rectangle {
@@ -254,8 +277,8 @@ export component MainWindow inherits Window {
         VerticalLayout { padding: 18px; spacing: 12px;
             Text { text: "Omdøb gardin"; color: #1d2e45; font-size: 20px; font-weight: 800; }
             LineEdit { text <=> root.new_blind_name; placeholder-text: "Nyt navn"; }
-            Button { text: "Gem navn"; clicked => { root.rename_blind(root.rename_old_name, root.new_blind_name); root.show_rename_dialog = false; } }
-            Button { text: "Annuller"; clicked => { root.show_rename_dialog = false; } }
+            VCButton { width: parent.width; label: "Gem navn"; primary: true; clicked => { root.rename_blind(root.rename_old_name, root.new_blind_name); root.show_rename_dialog = false; } }
+            VCButton { width: parent.width; label: "Annuller"; clicked => { root.show_rename_dialog = false; } }
         }
     }
     if root.show_update_popup : Rectangle {

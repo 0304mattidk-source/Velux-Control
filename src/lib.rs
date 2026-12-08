@@ -178,34 +178,34 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let version = app_version();
     ui.set_app_version(format!("Installeret version: {version}").into());
     let check = move || {
-        let weak = weak_updates.clone(); let version = version.clone();
+        let weak = weak_updates.clone();
+        let version = version.clone();
+        if let Some(ui) = weak.upgrade() {
+            ui.set_update_checking(true);
+            ui.set_update_status("Søger efter opdateringer…".into());
+        }
         runtime_updates.spawn(async move {
-            match check_latest_release(&version).await {
-                Ok(Some(release)) => {
-                    let status = format!("Ny version fundet: {}", release.version);
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = weak.upgrade() {
-                            ui.set_update_status(status.into());
+            let result = check_latest_release(&version).await;
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak.upgrade() {
+                    ui.set_update_checking(false);
+                    match result {
+                        Ok(Some(release)) => {
+                            ui.set_update_status(format!("Ny version fundet: {}", release.version).into());
                             ui.set_latest_version(release.version.into());
                             ui.set_release_notes(release.notes.into());
                             ui.set_download_url(release.apk_url.into());
                             ui.set_show_update_popup(true);
                         }
-                    });
-                }
-                Ok(None) => {
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = weak.upgrade() {
+                        Ok(None) => {
                             ui.set_update_status(format!("Du har den nyeste version ({version}).").into());
                         }
-                    });
+                        Err(error) => {
+                            ui.set_update_status(format!("Kunne ikke søge efter opdateringer: {error}").into());
+                        }
+                    }
                 }
-                Err(error) => {
-                    let _ = slint::invoke_from_event_loop(move || {
-                        if let Some(ui) = weak.upgrade() { ui.set_update_status(error.into()); }
-                    });
-                }
-            }
+            });
         });
     };
     let startup_check = check.clone();
