@@ -200,7 +200,16 @@ fn run_app(platform_app: Option<PlatformApp>) {
     ui.on_rename_group(move |old_name, new_name| {
         let result = s.rename_group(old_name.as_str(), new_name.as_str());
         if let Some(ui) = w.upgrade() {
-            ui.set_connection_status(result.err().unwrap_or_else(|| "Gruppens navn er ændret.".into()).into());
+            match result {
+                Ok(()) => {
+                    ui.set_group_action_success(true);
+                    ui.set_group_action_status("Gruppens navn er ændret.".into());
+                }
+                Err(error) => {
+                    ui.set_group_action_success(false);
+                    ui.set_group_action_status(error.into());
+                }
+            }
             refresh_ui(&ui, &s);
         }
     });
