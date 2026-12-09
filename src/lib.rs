@@ -105,11 +105,38 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let s = store.clone(); let w = ui.as_weak();
     ui.on_delete_blind(move |name| { s.delete_blind(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
     let s = store.clone(); let w = ui.as_weak();
-    ui.on_create_group(move |name| { s.add_group(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
+    ui.on_create_group(move |name| {
+        let result = s.add_group(name.as_str());
+        if let Some(ui) = w.upgrade() {
+            match result {
+                Ok(()) => {
+                    ui.set_group_action_success(true);
+                    ui.set_group_action_status("Gruppen er oprettet. Du kan nu vælge gardiner.".into());
+                }
+                Err(error) => {
+                    ui.set_group_action_success(false);
+                    ui.set_group_action_status(error.into());
+                }
+            }
+            refresh_ui(&ui, &s);
+        }
+    });
     let s = store.clone(); let w = ui.as_weak();
     ui.on_add_group_member(move |blind, group| {
         let result = s.add_to_group(blind.as_str(), group.as_str());
-        if let Some(ui) = w.upgrade() { ui.set_connection_status(result.err().unwrap_or_else(|| "Gardinet er tilføjet til gruppen.".into()).into()); refresh_ui(&ui, &s); }
+        if let Some(ui) = w.upgrade() {
+            match result {
+                Ok(()) => {
+                    ui.set_group_action_success(true);
+                    ui.set_group_action_status(format!("'{blind}' er tilføjet til gruppen.").into());
+                }
+                Err(error) => {
+                    ui.set_group_action_success(false);
+                    ui.set_group_action_status(error.into());
+                }
+            }
+            refresh_ui(&ui, &s);
+        }
     });
     let s = store.clone(); let w = ui.as_weak();
     ui.on_delete_group(move |name| { s.delete_group(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
@@ -155,7 +182,11 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let s = store.clone(); let w = ui.as_weak();
     ui.on_remove_group_member(move |blind, group| {
         s.remove_from_group(blind.as_str(), group.as_str());
-        if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); }
+        if let Some(ui) = w.upgrade() {
+            ui.set_group_action_success(true);
+            ui.set_group_action_status(format!("'{blind}' er fjernet fra gruppen.").into());
+            refresh_ui(&ui, &s);
+        }
     });
     let s = store.clone(); let w = ui.as_weak();
     ui.on_rename_blind(move |old_name, new_name| {
