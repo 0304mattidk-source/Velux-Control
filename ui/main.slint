@@ -334,8 +334,11 @@ export component MainWindow inherits Window {
                 primary: true;
                 clicked => {
                     root.group_action_status = "";
+                    root.group_action_success = false;
                     root.rename_group(root.editing_group_name, root.new_group_name);
-                    root.editing_group_name = root.new_group_name;
+                    if root.group_action_success {
+                        root.editing_group_name = root.new_group_name;
+                    }
                 }
             }
             if root.group_action_status != "" : Text {
