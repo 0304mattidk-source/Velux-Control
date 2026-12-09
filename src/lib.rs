@@ -11,11 +11,33 @@ use tokio::runtime::Runtime;
 #[cfg(target_os = "android")]
 #[unsafe(no_mangle)]
 fn android_main(app: slint::android::AndroidApp) {
+    let shortcut_action = read_android_shortcut_action(&app);
     slint::android::init(app.clone()).expect("Could not initialize Android backend");
-    run_app(Some(app));
+    run_app(Some(app), shortcut_action);
 }
 #[cfg(not(target_os = "android"))]
-pub fn run_preview() { run_app(None); }
+pub fn run_preview() { run_app(None, None); }
+
+#[cfg(target_os = "android")]
+fn read_android_shortcut_action(app: &slint::android::AndroidApp) -> Option<esphome::CoverAction> {
+    use jni::objects::{JObject, JString};
+    use jni::JavaVM;
+
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }.ok()?;
+    let mut env = vm.attach_current_thread().ok()?;
+    let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+    let intent = env.call_method(&activity, "getIntent", "()Landroid/content/Intent;", &[]).ok()?.l().ok()?;
+    let action = env.call_method(&intent, "getAction", "()Ljava/lang/String;", &[]).ok()?.l().ok()?;
+    if action.is_null() { return None; }
+    let action: JString = action.into();
+    let action: String = env.get_string(&action).ok()?.into();
+    match action.as_str() {
+        "dk.veluxcontrol.action.OPEN_ALL" => Some(esphome::CoverAction::Open),
+        "dk.veluxcontrol.action.STOP_ALL" => Some(esphome::CoverAction::Stop),
+        "dk.veluxcontrol.action.CLOSE_ALL" => Some(esphome::CoverAction::Close),
+        _ => None,
+    }
+}
 
 fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
     let selected_members = store.draft_group_members();
@@ -41,11 +63,45 @@ type PlatformApp = slint::android::AndroidApp;
 #[cfg(not(target_os = "android"))]
 type PlatformApp = ();
 
-fn run_app(platform_app: Option<PlatformApp>) {
+fn run_app(platform_app: Option<PlatformApp>, initial_shortcut_action: Option<esphome::CoverAction>) {
     let ui = MainWindow::new().expect("Could not create main window");
     let store = store::AppStore::load_default();
     refresh_ui(&ui, &store);
     let runtime = Arc::new(tokio::runtime::Builder::new_multi_thread().enable_all().build().expect("Could not create Tokio runtime"));
+
+    // Android launcher / routine shortcuts run the selected action on every
+    // configured cover after the app has restored its local device list.
+    if let Some(action) = initial_shortcut_action {
+        let blinds = store.blinds();
+        let store_task = store.clone();
+        let weak_task = ui.as_weak();
+        runtime.spawn(async move {
+            let mut messages = Vec::new();
+            for blind in blinds {
+                if let Some(key) = blind.cover_key {
+                    match esphome::control_cover(&blind.host, blind.port, key, action).await {
+                        Ok(Some(position)) => {
+                            store_task.set_cached_position(&blind.name, position);
+                            messages.push(format!("{}: {}%", blind.name, position));
+                        }
+                        Ok(None) => messages.push(format!("{}: kommando sendt; status afventes", blind.name)),
+                        Err(error) => messages.push(format!("{}: {}", blind.name, error)),
+                    }
+                }
+            }
+            let message = if messages.is_empty() {
+                "Ingen tilknyttede gardiner at styre.".to_string()
+            } else {
+                messages.join(" · ")
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak_task.upgrade() {
+                    ui.set_connection_status(message.into());
+                    refresh_ui(&ui, &store_task);
+                }
+            });
+        });
+    }
 
     let slider_generation = Arc::new(AtomicU64::new(0));
     let store_position = store.clone();
