@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: velux-control-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   keep-signing-key:
     if: github.event_name == 'schedule'
