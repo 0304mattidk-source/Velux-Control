@@ -124,7 +124,8 @@ component GroupTile inherits Rectangle {
 }
 export component MainWindow inherits Window {
     title: "Velux Control"; preferred-width: 412px; preferred-height: 860px; background: #edf2f8;
-    callback set_position(string, int); callback open_blind(string); callback close_blind(string); callback stop_blind(string);\n    callback control_group(string, int); callback set_blind_icon(string, string);
+    callback set_position(string, int); callback open_blind(string); callback close_blind(string); callback stop_blind(string);
+    callback control_group(string, int); callback set_blind_icon(string, string);
     callback add_blind(string, string, int); callback delete_blind(string); callback create_group(string);
     callback add_group_member(string, string); callback delete_group(string); callback test_connection(string, int);
     callback begin_group_draft(); callback toggle_draft_group_member(string); callback cancel_group_draft();
