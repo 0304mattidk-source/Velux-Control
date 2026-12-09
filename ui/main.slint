@@ -176,7 +176,7 @@ export component MainWindow inherits Window {
         width: parent.width;
         height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
         content-width: self.width;
-        content-height: max(360px, root.blinds.length * 330px + 100px);
+        content-height: 360px + root.blinds.length * 330px;
         interactive: true;
         VerticalLayout {
             width: root.width;
@@ -256,7 +256,7 @@ export component MainWindow inherits Window {
         width: parent.width;
         height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width;
-        content-height: max(360px, root.groups.length * 120px + 180px);
+        content-height: 360px + root.groups.length * 120px;
         interactive: true;
         VerticalLayout {
             width: root.width;
