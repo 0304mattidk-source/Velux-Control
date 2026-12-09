@@ -44,7 +44,7 @@ fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
     let blinds = store.blinds().into_iter().map(|b| {
         let selected = selected_members.iter().any(|member| member == &b.name);
         BlindItem {
-            name: b.name.into(), host: b.host.into(), position: b.position as i32,
+            name: b.name.into(), host: b.host.into(), position: b.position as i32, icon: b.icon.into(),
             group_name: b.group.unwrap_or_default().into(),
             linked: b.cover_key.is_some(),
             selected,
@@ -160,6 +160,65 @@ fn run_app(platform_app: Option<PlatformApp>, initial_shortcut_action: Option<es
     ui.on_open_blind(make_action(esphome::CoverAction::Open, "Åbner"));
     ui.on_close_blind(make_action(esphome::CoverAction::Close, "Lukker"));
     ui.on_stop_blind(make_action(esphome::CoverAction::Stop, "Stopper"));
+
+    let group_store = store.clone();
+    let group_runtime = runtime.clone();
+    let group_weak = ui.as_weak();
+    ui.on_control_group(move |group_name, action_code| {
+        let group = match group_store.group(group_name.as_str()) {
+            Some(group) => group,
+            None => {
+                if let Some(ui) = group_weak.upgrade() { ui.set_connection_status("Gruppen blev ikke fundet.".into()); }
+                return;
+            }
+        };
+        let action = match action_code {
+            0 => esphome::CoverAction::Open,
+            1 => esphome::CoverAction::Stop,
+            _ => esphome::CoverAction::Close,
+        };
+        let label = match action_code { 0 => "Åbner", 1 => "Stopper", _ => "Lukker" };
+        let mut members = group.members.iter().filter_map(|name| group_store.blind(name)).collect::<Vec<_>>();
+        let store_task = group_store.clone();
+        let weak_task = group_weak.clone();
+        let group_label = group.name.clone();
+        group_runtime.spawn(async move {
+            let mut success = 0usize;
+            let mut errors = Vec::new();
+            for blind in members.drain(..) {
+                let key = match blind.cover_key {
+                    Some(key) => key,
+                    None => { errors.push(format!("{} mangler ESPHome-cover", blind.name)); continue; }
+                };
+                match esphome::control_cover(&blind.host, blind.port, key, action).await {
+                    Ok(Some(position)) => { store_task.set_cached_position(&blind.name, position); success += 1; }
+                    Ok(None) => { success += 1; }
+                    Err(error) => errors.push(format!("{}: {}", blind.name, error)),
+                }
+            }
+            let message = if errors.is_empty() {
+                format!("{label} gruppen '{group_label}' ({success} gardiner).")
+            } else {
+                format!("{label} '{group_label}': {success} sendt; {}", errors.join(" · "))
+            };
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak_task.upgrade() {
+                    ui.set_connection_status(message.into());
+                    refresh_ui(&ui, &store_task);
+                }
+            });
+        });
+    });
+
+    let icon_store = store.clone();
+    let icon_weak = ui.as_weak();
+    ui.on_set_blind_icon(move |name, icon| {
+        let result = icon_store.set_blind_icon(name.as_str(), icon.as_str());
+        if let Some(ui) = icon_weak.upgrade() {
+            ui.set_connection_status(result.err().unwrap_or_else(|| format!("Ikonet for '{name}' er ændret.")).into());
+            refresh_ui(&ui, &icon_store);
+        }
+    });
 
     let s = store.clone(); let w = ui.as_weak();
     ui.on_add_blind(move |name, host, port| { s.add_blind(name.as_str(), host.as_str(), port as u16); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
