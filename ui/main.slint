@@ -51,7 +51,7 @@ component VCTextField inherits Rectangle {
     }
 }
 
-export struct BlindItem { name: string, host: string, position: int, group_name: string, linked: bool }
+export struct BlindItem { name: string, host: string, position: int, group_name: string, linked: bool, selected: bool }
 export struct GroupItem { name: string, members: string, member_count: int }
 export struct CoverItem { name: string, object_id: string, key: int, supports_position: bool, supports_stop: bool }
 
@@ -127,6 +127,7 @@ export component MainWindow inherits Window {
     callback set_position(string, int); callback open_blind(string); callback close_blind(string); callback stop_blind(string);
     callback add_blind(string, string, int); callback delete_blind(string); callback create_group(string);
     callback add_group_member(string, string); callback delete_group(string); callback test_connection(string, int);
+    callback begin_group_draft(); callback toggle_draft_group_member(string); callback cancel_group_draft();
     callback move_blind(string, int); callback move_group(string, int); callback discover_covers(string, int);
     callback rename_blind(string, string); callback rename_group(string, string); callback remove_group_member(string, string);
     callback bind_cover(string, int, string, string, string); callback check_updates();
@@ -195,7 +196,7 @@ export component MainWindow inherits Window {
                 Text { text: "Grupper"; color: #273951; font-size: 20px; font-weight: 700; }
                 Rectangle { width: 42px; height: 42px; background: #dce8f5; border-radius: 21px;
                     Text { text: "+"; color: #2b4565; font-size: 25px; horizontal-alignment: center; vertical-alignment: center; }
-                    TouchArea { clicked => { root.editing_group_name = ""; root.new_group_name = ""; root.group_action_status = ""; root.group_action_success = false; root.show_group_editor = true; } }
+                    TouchArea { clicked => { root.begin_group_draft(); root.editing_group_name = ""; root.new_group_name = ""; root.group_action_status = ""; root.group_action_success = false; root.show_group_editor = true; } }
                 }
             }
             Text { text: "Opret grupper, vælg gardiner, og rediger dem når som helst."; color: #78889d; font-size: 13px; wrap: word-wrap; }
@@ -309,24 +310,6 @@ export component MainWindow inherits Window {
                 text <=> root.new_group_name;
                 placeholder: "Gruppens navn";
             }
-            if root.editing_group_name == "" : VCButton {
-                width: parent.width - 28px;
-                height: 42px;
-                label: "Opret gruppe";
-                primary: true;
-                clicked => {
-                    root.group_action_status = "";
-                    root.group_action_success = false;
-                    if root.new_group_name == "" {
-                        root.group_action_status = "Skriv et gruppenavn først.";
-                    } else {
-                        root.create_group(root.new_group_name);
-                        if root.group_action_success {
-                            root.editing_group_name = root.new_group_name;
-                        }
-                    }
-                }
-            }
             if root.editing_group_name != "" && root.new_group_name != root.editing_group_name : VCButton {
                 width: parent.width - 28px;
                 height: 42px;
@@ -358,7 +341,7 @@ export component MainWindow inherits Window {
             }
             Text {
                 width: parent.width - 28px;
-                text: root.editing_group_name == "" ? "Opret gruppen først. Derefter kan du tilføje gardiner." : "Vælg de gardiner, der skal være med i gruppen.";
+                text: root.editing_group_name == "" ? "Vælg gardinerne her, og tryk derefter Opret gruppe." : "Vælg de gardiner, der skal være med i gruppen.";
                 color: #78889d;
                 font-size: 11px;
                 wrap: word-wrap;
@@ -394,23 +377,39 @@ export component MainWindow inherits Window {
                             y: 7px;
                             width: 68px;
                             height: 36px;
-                            label: blind.group_name == root.editing_group_name && root.editing_group_name != "" ? "Fjern" : "Tilføj";
-                            primary: blind.group_name != root.editing_group_name || root.editing_group_name == "";
-                            danger: blind.group_name == root.editing_group_name && root.editing_group_name != "";
+                            label: root.editing_group_name == "" ? (blind.selected ? "Valgt" : "Vælg") : (blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj");
+                            primary: root.editing_group_name == "" ? blind.selected : blind.group_name != root.editing_group_name;
+                            danger: root.editing_group_name != "" && blind.group_name == root.editing_group_name;
                             compact: true;
                             clicked => {
+                                root.group_action_status = "";
                                 if root.editing_group_name == "" {
-                                    root.group_action_status = "Opret gruppen først for at tilføje gardiner.";
-                                    root.group_action_success = false;
+                                    root.toggle_draft_group_member(blind.name);
+                                } else if blind.group_name == root.editing_group_name {
+                                    root.remove_group_member(blind.name, root.editing_group_name);
                                 } else {
-                                    root.group_action_status = "";
-                                    if blind.group_name == root.editing_group_name {
-                                        root.remove_group_member(blind.name, root.editing_group_name);
-                                    } else {
-                                        root.add_group_member(blind.name, root.editing_group_name);
-                                    }
+                                    root.add_group_member(blind.name, root.editing_group_name);
                                 }
                             }
+                        }
+                    }
+                }
+            }
+            if root.editing_group_name == "" : VCButton {
+                width: parent.width - 28px;
+                height: 44px;
+                label: "Opret gruppe";
+                primary: true;
+                clicked => {
+                    root.group_action_status = "";
+                    root.group_action_success = false;
+                    if root.new_group_name == "" {
+                        root.group_action_status = "Skriv et gruppenavn først.";
+                    } else {
+                        root.create_group(root.new_group_name);
+                        if root.group_action_success {
+                            root.show_group_editor = false;
+                            root.group_action_status = "";
                         }
                     }
                 }
@@ -418,8 +417,11 @@ export component MainWindow inherits Window {
             VCButton {
                 width: parent.width - 28px;
                 height: 42px;
-                label: "Annuller";
+                label: root.editing_group_name == "" ? "Annuller" : "Færdig";
                 clicked => {
+                    if root.editing_group_name == "" {
+                        root.cancel_group_draft();
+                    }
                     root.show_group_editor = false;
                     root.group_action_status = "";
                 }
