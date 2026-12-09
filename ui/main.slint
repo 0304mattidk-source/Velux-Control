@@ -171,42 +171,127 @@ export component MainWindow inherits Window {
         Text { x: 23px; y: 51px; text: page == 0 ? "Dit hjem" : page == 1 ? "Dine grupper" : page == 2 ? "Dine enheder" : "Indstillinger"; color: #7b8ba1; font-size: 13px; }
     }
     if root.page == 0 : Flickable {
-        x: 0px; y: root.safe-area-insets.top + 96px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
-        content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: root.width; height: 1800px;
-            padding: 14px; spacing: 13px;
+        x: 0px;
+        y: root.safe-area-insets.top + 96px;
+        width: parent.width;
+        height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 184px;
+        content-width: self.width;
+        content-height: max(360px, root.blinds.length * 330px + 100px);
+        interactive: true;
+        VerticalLayout {
+            width: root.width;
+            padding: 14px;
+            spacing: 13px;
             Text { text: "Gardiner (" + root.blinds.length + ")"; color: #273951; font-size: 15px; font-weight: 700; }
-            if root.blinds.length == 0 : Text { width: parent.width - 28px; text: "Ingen gardiner endnu. Søg efter gardiner på ESP32 under Enheder."; color: #7d8ba0; wrap: word-wrap; }
-            for blind in root.blinds : BlindTile {
-                width: parent.width - 28px; height: 310px; blind_name: blind.name; position: blind.position; group_name: blind.group_name; linked: blind.linked;
-                position_changed(value) => { root.set_position(blind.name, value); }
-                open_clicked => { root.open_blind(blind.name); }
-                close_clicked => { root.close_blind(blind.name); }
-                stop_clicked => { root.stop_blind(blind.name); }
-                move_up => { root.move_blind(blind.name, -1); }
-                move_down => { root.move_blind(blind.name, 1); }
+            if root.blinds.length == 0 : Text {
+                width: parent.width - 28px;
+                text: "Ingen gardiner endnu. Søg efter gardiner på ESP32 under Enheder.";
+                color: #7d8ba0;
+                wrap: word-wrap;
+            }
+            for blind in root.blinds : Rectangle {
+                width: root.width - 36px;
+                height: 310px;
+                background: #ffffff;
+                border-radius: 22px;
+                border-width: 1px;
+                border-color: #e2eaf3;
+                Text {
+                    x: 14px; y: 13px; width: parent.width - 86px; height: 26px;
+                    text: blind.name;
+                    color: #1d2e45; font-size: 18px; font-weight: 800;
+                    overflow: elide;
+                }
+                Text {
+                    x: 14px; y: 40px; width: parent.width - 28px; height: 20px;
+                    text: blind.group_name == "" ? "Ikke i en gruppe" : blind.group_name;
+                    color: #7b8ba1; font-size: 11px;
+                }
+                Text {
+                    x: parent.width - 68px; y: 14px; width: 54px; height: 25px;
+                    text: blind.position + "%";
+                    color: #40516a; font-size: 17px; font-weight: 700;
+                    horizontal-alignment: right;
+                }
+                Rectangle {
+                    x: 14px; y: 72px; width: 112px; height: 144px;
+                    background: #e7edf5; border-radius: 15px;
+                    border-width: 1px; border-color: #d3dce8;
+                    Rectangle {
+                        x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
+                        background: #f9fbff; border-radius: 9px;
+                        Rectangle {
+                            x: 0px; y: 0px; width: parent.width;
+                            height: parent.height * (100 - blind.position) / 100;
+                            background: #9eafc4; border-radius: 8px;
+                        }
+                        Rectangle { x: 0px; y: parent.height - 7px; width: parent.width; height: 7px; background: #6d819b; border-radius: 3px; }
+                    }
+                }
+                Text { x: 148px; y: 72px; text: "ÅBN"; color: #8390a3; font-size: 10px; }
+                Slider {
+                    x: 148px; y: 94px; width: 34px; height: 106px;
+                    orientation: vertical; minimum: 0; maximum: 100; value: blind.position;
+                    changed(value) => { root.set_position(blind.name, round(value)); }
+                }
+                Text { x: 148px; y: 202px; text: "LUK"; color: #8390a3; font-size: 10px; }
+                HorizontalLayout {
+                    x: 12px; y: 232px; width: parent.width - 24px; height: 38px; spacing: 7px;
+                    VCButton { width: (parent.width - 14px) / 3; label: "Åbn"; primary: true; clicked => { root.open_blind(blind.name); } }
+                    VCButton { width: (parent.width - 14px) / 3; label: "Stop"; clicked => { root.stop_blind(blind.name); } }
+                    VCButton { width: (parent.width - 14px) / 3; label: "Luk"; clicked => { root.close_blind(blind.name); } }
+                }
+                HorizontalLayout {
+                    x: 12px; y: 275px; width: parent.width - 24px; height: 26px; spacing: 7px;
+                    Text { text: "Flyt gardin:"; color: #8591a2; font-size: 11px; vertical-alignment: center; }
+                    VCButton { width: 42px; height: 24px; label: "↑"; clicked => { root.move_blind(blind.name, -1); } }
+                    VCButton { width: 42px; height: 24px; label: "↓"; clicked => { root.move_blind(blind.name, 1); } }
+                }
             }
         }
     }
     if root.page == 1 : Flickable {
-        x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
-        content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { width: root.width; height: 1800px; padding: 18px; spacing: 12px;
+        x: 0px;
+        y: root.safe-area-insets.top + 100px;
+        width: parent.width;
+        height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
+        content-width: self.width;
+        content-height: max(360px, root.groups.length * 120px + 180px);
+        interactive: true;
+        VerticalLayout {
+            width: root.width;
+            padding: 18px;
+            spacing: 12px;
             HorizontalLayout {
                 Text { text: "Grupper"; color: #273951; font-size: 20px; font-weight: 700; }
-                Rectangle { width: 42px; height: 42px; background: #dce8f5; border-radius: 21px;
+                Rectangle {
+                    width: 42px; height: 42px; background: #dce8f5; border-radius: 21px;
                     Text { text: "+"; color: #2b4565; font-size: 25px; horizontal-alignment: center; vertical-alignment: center; }
                     TouchArea { clicked => { root.begin_group_draft(); root.editing_group_name = ""; root.new_group_name = ""; root.group_action_status = ""; root.group_action_success = false; root.show_group_editor = true; } }
                 }
             }
             Text { text: "Opret grupper, vælg gardiner, og rediger dem når som helst."; color: #78889d; font-size: 13px; wrap: word-wrap; }
-            if root.groups.length == 0 : Text { text: "Du har ikke oprettet nogen grupper endnu. Tryk på + for at oprette en."; color: #8390a2; wrap: word-wrap; }
-            for group in root.groups : GroupTile {
-                width: parent.width - 36px; height: 96px; group_name: group.name; members: group.members; member_count: group.member_count;
-                move_up => { root.move_group(group.name, -1); }
-                move_down => { root.move_group(group.name, 1); }
-                edit_group => { root.editing_group_name = group.name; root.new_group_name = group.name; root.show_group_editor = true; }
-                delete_group => { root.delete_group(group.name); }
+            if root.groups.length == 0 : Text {
+                width: parent.width - 36px;
+                text: "Du har ikke oprettet nogen grupper endnu. Tryk på + for at oprette en.";
+                color: #8390a2; wrap: word-wrap;
+            }
+            for group in root.groups : Rectangle {
+                width: root.width - 36px;
+                height: 104px;
+                background: #ffffff;
+                border-radius: 20px;
+                border-width: 1px;
+                border-color: #e2eaf3;
+                Text { x: 14px; y: 10px; width: parent.width - 28px; height: 22px; text: group.name; color: #23344b; font-size: 16px; font-weight: 700; }
+                Text { x: 14px; y: 34px; width: parent.width - 28px; height: 18px; text: group.member_count + " gardiner · " + group.members; color: #718198; font-size: 10px; overflow: elide; }
+                HorizontalLayout {
+                    x: 10px; y: 62px; width: parent.width - 20px; height: 32px; spacing: 5px;
+                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↑"; clicked => { root.move_group(group.name, -1); } }
+                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↓"; clicked => { root.move_group(group.name, 1); } }
+                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Rediger"; primary: true; clicked => { root.editing_group_name = group.name; root.new_group_name = group.name; root.show_group_editor = true; } }
+                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Slet"; danger: true; clicked => { root.delete_group(group.name); } }
+                }
             }
         }
     }
@@ -300,7 +385,7 @@ export component MainWindow inherits Window {
                 VCButton {
                     width: 80px;
                     height: 36px;
-                    label: "Luk";
+                    label: "Færdig";
                     clicked => { root.show_group_editor = false; }
                 }
             }
@@ -417,7 +502,7 @@ export component MainWindow inherits Window {
             VCButton {
                 width: parent.width - 28px;
                 height: 42px;
-                label: root.editing_group_name == "" ? "Annuller" : "Færdig";
+                label: "Annuller";
                 clicked => {
                     if root.editing_group_name == "" {
                         root.cancel_group_draft();
