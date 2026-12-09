@@ -420,8 +420,10 @@ fn enqueue_android_apk_download(
 
     let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }
         .map_err(|error| format!("Kunne ikke tilgå Android JVM: {error}"))?;
+    let mut env = vm.attach_current_thread()
+        .map_err(|error| format!("Kunne ikke tilknytte Android JVM: {error}"))?;
 
-    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+    let result = (|| -> jni::errors::Result<()> {
         // AndroidApp owns this global reference for the lifetime of the app.
         let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
 
@@ -500,9 +502,9 @@ fn enqueue_android_apk_download(
             &[JValue::Object(&request)],
         )?;
         Ok(())
-    })
-    .map_err(|error| format!("Android kunne ikke starte APK-download: {error}"))?;
+    })();
 
+    result.map_err(|error| format!("Android kunne ikke starte APK-download: {error}"))?;
     Ok(())
 }
 
