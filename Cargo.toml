@@ -27,6 +27,7 @@ slint-build = "1.19"
 
 [package.metadata.android]
 package = "dk.veluxcontrol.app"
+resources = "android-res"
 label = "Velux Control"
 min_sdk_version = 26
 target_sdk_version = 35
@@ -38,6 +39,10 @@ exported = true
 [[package.metadata.android.application.activity.meta_data]]
 name = "android.app.lib_name"
 value = "velux_control"
+
+[[package.metadata.android.application.activity.meta_data]]
+name = "android.app.shortcuts"
+value = "@xml/shortcuts"
 
 [[package.metadata.android.application.activity.intent_filter]]
 actions = ["android.intent.action.MAIN"]
