@@ -129,6 +129,22 @@ pub enum CoverAction { Open, Close, Stop, Position(u8) }
 pub async fn control_cover(host: &str, port: u16, key: u32, action: CoverAction) -> Result<Option<u8>, String> {
     let mut stream = connect(host, port).await?;
     send_message(&mut stream, 20, &SubscribeStatesRequest {}).await?;
+
+    // ESPHome sends the current state immediately after subscription. Drain that
+    // initial snapshot before issuing the command so it cannot be mistaken for
+    // the result of the new action.
+    timeout(Duration::from_secs(4), async {
+        loop {
+            let (id, payload) = read_message(&mut stream).await?;
+            if id == 22 {
+                let state = CoverStateResponse::decode(payload.as_slice())
+                    .map_err(|e| format!("Kunne ikke læse indledende gardinstatus: {e}"))?;
+                if state.key == key { return Ok::<(), String>(()); }
+            }
+            if id == 5 { return Err("ESP32 afbrød forbindelsen før gardinstatus blev modtaget.".into()); }
+        }
+    }).await.map_err(|_| "Timeout: modtog ikke gardinets startstatus fra ESP32.".to_string())??;
+
     let mut command = CoverCommandRequest { key, ..Default::default() };
     match action {
         CoverAction::Open => { command.has_position = true; command.position = 1.0; }
