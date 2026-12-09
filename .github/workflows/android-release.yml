@@ -5,12 +5,49 @@ on:
     branches:
       - main
   workflow_dispatch:
+  schedule:
+    # Keep the Android signing-key cache alive between releases.
+    - cron: '17 3 */5 * *'
 
 permissions:
   contents: write
 
 jobs:
+  keep-signing-key:
+    if: github.event_name == 'schedule'
+    name: Keep Android signing key available
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Android keystore directory
+        run: mkdir -p "$HOME/.android"
+
+      - name: Restore persistent APK signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: velux-control-android-debug-keystore-v1
+
+      - name: Ensure signing key exists
+        shell: bash
+        run: |
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Velux Control,C=DK"
+          fi
+
   build-android:
+    if: github.event_name != 'schedule'
     name: Build Android APK
     runs-on: ubuntu-24.04
     steps:
@@ -22,6 +59,30 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Prepare Android keystore directory
+        run: mkdir -p "$HOME/.android"
+
+      - name: Restore persistent APK signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: velux-control-android-debug-keystore-v1
+
+      - name: Ensure stable APK signing key
+        shell: bash
+        run: |
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Velux Control,C=DK"
+          fi
+          keytool -list -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -alias androiddebugkey
 
       - name: Install Android SDK
         uses: android-actions/setup-android@v4
@@ -48,6 +109,8 @@ jobs:
       - name: Build Android APK
         env:
           VELUX_APP_VERSION: v0.4.${{ github.run_number }}
+          CARGO_APK_DEV_KEYSTORE: ${{ env.HOME }}/.android/debug.keystore
+          CARGO_APK_DEV_KEYSTORE_PASSWORD: android
         run: cargo apk2 build --target aarch64-linux-android --lib
 
       - name: Prepare release files
