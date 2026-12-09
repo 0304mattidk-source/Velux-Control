@@ -267,51 +267,161 @@ export component MainWindow inherits Window {
         }
     }
     if root.show_group_editor : Rectangle {
-        x: 12px; y: 20px; width: parent.width - 24px; height: parent.height - 40px;
-        background: #f7faff; border-radius: 26px; border-width: 1px; border-color: #dce6f1;
-        drop-shadow-color: #172b4520; drop-shadow-blur: 24px; drop-shadow-offset-y: 8px;
-        VerticalLayout { width: parent.width; height: parent.height; padding: 16px; spacing: 9px;
+        // Dialog stays inside the content area, above the bottom navigation.
+        x: 12px;
+        y: root.safe-area-insets.top + 102px;
+        width: parent.width - 24px;
+        height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 190px;
+        background: #f7faff;
+        border-radius: 24px;
+        border-width: 1px;
+        border-color: #dce6f1;
+        clip: true;
+        drop-shadow-color: #172b4520;
+        drop-shadow-blur: 24px;
+        drop-shadow-offset-y: 8px;
+        VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding: 14px;
+            spacing: 8px;
             HorizontalLayout {
-                Text { text: root.editing_group_name == "" ? "Ny gruppe" : "Rediger gruppe"; color: #1d2e45; font-size: 21px; font-weight: 800; }
-                VCButton { width: 64px; height: 36px; label: "Luk"; clicked => { root.show_group_editor = false; } }
+                width: parent.width - 28px;
+                height: 40px;
+                Text {
+                    width: parent.width - 92px;
+                    text: root.editing_group_name == "" ? "Ny gruppe" : "Rediger gruppe";
+                    color: #1d2e45;
+                    font-size: 20px;
+                    font-weight: 800;
+                    vertical-alignment: center;
+                }
+                VCButton {
+                    width: 80px;
+                    height: 36px;
+                    label: "Luk";
+                    clicked => { root.show_group_editor = false; }
+                }
             }
-            Rectangle { width: parent.width - 32px; height: 46px; background: #ffffff; border-radius: 12px; border-width: 1px; border-color: #d8e2ee;
-                VCTextField { x: 0px; y: 0px; width: parent.width; text <=> root.new_group_name; placeholder: "Gruppens navn"; }
+            VCTextField {
+                width: parent.width - 28px;
+                height: 46px;
+                text <=> root.new_group_name;
+                placeholder: "Gruppens navn";
             }
             if root.editing_group_name == "" : VCButton {
-                width: parent.width - 32px; height: 42px; label: "Opret gruppe"; primary: true;
-                clicked => { if root.new_group_name != "" { root.create_group(root.new_group_name); root.editing_group_name = root.new_group_name; } }
+                width: parent.width - 28px;
+                height: 42px;
+                label: "Opret gruppe";
+                primary: true;
+                clicked => {
+                    root.group_action_status = "";
+                    root.group_action_success = false;
+                    if root.new_group_name == "" {
+                        root.group_action_status = "Skriv et gruppenavn først.";
+                    } else {
+                        root.create_group(root.new_group_name);
+                        if root.group_action_success {
+                            root.editing_group_name = root.new_group_name;
+                        }
+                    }
+                }
             }
-            if root.editing_group_name != "" : VCButton {
-                width: parent.width - 32px; height: 42px; label: "Gem gruppenavn"; primary: true;
-                clicked => { if root.new_group_name != "" && root.new_group_name != root.editing_group_name { root.rename_group(root.editing_group_name, root.new_group_name); root.editing_group_name = root.new_group_name; } }
+            if root.editing_group_name != "" && root.new_group_name != root.editing_group_name : VCButton {
+                width: parent.width - 28px;
+                height: 42px;
+                label: "Gem gruppenavn";
+                primary: true;
+                clicked => {
+                    root.group_action_status = "";
+                    root.rename_group(root.editing_group_name, root.new_group_name);
+                    root.editing_group_name = root.new_group_name;
+                }
             }
-            Text { text: "Vælg gardiner"; color: #273951; font-size: 14px; font-weight: 700; }
-            Text { text: "Vælg de gardiner, der skal være med i gruppen."; color: #78889d; font-size: 11px; wrap: word-wrap; }
+            if root.group_action_status != "" : Text {
+                width: parent.width - 28px;
+                height: 30px;
+                text: root.group_action_status;
+                color: root.group_action_success ? #27845f : #b64b4b;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            Text {
+                width: parent.width - 28px;
+                text: "Vælg gardiner";
+                color: #273951;
+                font-size: 14px;
+                font-weight: 700;
+            }
+            Text {
+                width: parent.width - 28px;
+                text: root.editing_group_name == "" ? "Opret gruppen først. Derefter kan du tilføje gardiner." : "Vælg de gardiner, der skal være med i gruppen.";
+                color: #78889d;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
             Flickable {
-                width: parent.width - 32px; height: parent.height > 560px ? parent.height - 440px : 120px;
-                content-width: self.width; content-height: root.blinds.length * 58px + 8px; interactive: true;
-                VerticalLayout { width: parent.width; spacing: 7px;
+                width: parent.width - 28px;
+                height: parent.height > 420px ? parent.height - 310px : 110px;
+                content-width: self.width;
+                content-height: root.blinds.length * 58px + 8px;
+                interactive: true;
+                clip: true;
+                VerticalLayout {
+                    width: parent.width;
+                    spacing: 7px;
                     for blind in root.blinds : Rectangle {
-                        width: parent.width; height: 50px; background: #ffffff; border-radius: 13px; border-width: 1px; border-color: #e0e8f1;
-                        Text { x: 12px; y: 15px; width: parent.width - 112px; text: blind.name; color: #2b3c52; font-size: 13px; font-weight: 600; overflow: elide; }
+                        width: parent.width;
+                        height: 50px;
+                        background: #ffffff;
+                        border-radius: 13px;
+                        border-width: 1px;
+                        border-color: #e0e8f1;
+                        Text {
+                            x: 12px;
+                            y: 15px;
+                            width: parent.width - 112px;
+                            text: blind.name;
+                            color: #2b3c52;
+                            font-size: 13px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
                         VCButton {
-                            x: parent.width - 78px; y: 7px; width: 68px; height: 36px;
-                            label: blind.group_name == root.editing_group_name ? "Fjern" : "Tilføj";
-                            primary: blind.group_name != root.editing_group_name;
-                            danger: blind.group_name == root.editing_group_name;
+                            x: parent.width - 78px;
+                            y: 7px;
+                            width: 68px;
+                            height: 36px;
+                            label: blind.group_name == root.editing_group_name && root.editing_group_name != "" ? "Fjern" : "Tilføj";
+                            primary: blind.group_name != root.editing_group_name || root.editing_group_name == "";
+                            danger: blind.group_name == root.editing_group_name && root.editing_group_name != "";
                             compact: true;
                             clicked => {
-                                if root.editing_group_name != "" {
-                                    if blind.group_name == root.editing_group_name { root.remove_group_member(blind.name, root.editing_group_name); }
-                                    else { root.add_group_member(blind.name, root.editing_group_name); }
+                                if root.editing_group_name == "" {
+                                    root.group_action_status = "Opret gruppen først for at tilføje gardiner.";
+                                    root.group_action_success = false;
+                                } else {
+                                    root.group_action_status = "";
+                                    if blind.group_name == root.editing_group_name {
+                                        root.remove_group_member(blind.name, root.editing_group_name);
+                                    } else {
+                                        root.add_group_member(blind.name, root.editing_group_name);
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-            VCButton { width: parent.width - 32px; height: 44px; label: "Færdig"; primary: true; clicked => { root.show_group_editor = false; } }
+            VCButton {
+                width: parent.width - 28px;
+                height: 42px;
+                label: "Annuller";
+                clicked => {
+                    root.show_group_editor = false;
+                    root.group_action_status = "";
+                }
+            }
         }
     }
     if root.show_rename_dialog : Rectangle {
