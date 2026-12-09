@@ -109,7 +109,7 @@ jobs:
       - name: Build Android APK
         env:
           VELUX_APP_VERSION: v0.4.${{ github.run_number }}
-          CARGO_APK_DEV_KEYSTORE: ${{ env.HOME }}/.android/debug.keystore
+          CARGO_APK_DEV_KEYSTORE: /home/runner/.android/debug.keystore
           CARGO_APK_DEV_KEYSTORE_PASSWORD: android
         run: cargo apk2 build --target aarch64-linux-android --lib
 
