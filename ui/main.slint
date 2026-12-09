@@ -460,6 +460,14 @@ export component MainWindow inherits Window {
                 width: parent.width - 44px; height: 9px; background: #cbd6e3; border-radius: 5px;
                 Rectangle { x: 0px; y: 0px; width: (parent.width * root.update_progress) / 100; height: parent.height; background: #668bb8; border-radius: 5px; }
             }
+            if root.update_download_started : Text {
+                width: parent.width - 44px;
+                height: 52px;
+                text: "Download startet i Android. Når APK'en er hentet, skal du trykke på Download Manager-notifikationen for at installere den.";
+                color: #355b82;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
             if root.update_installing : HorizontalLayout {
                 width: parent.width - 44px; height: 24px; spacing: 8px;
                 Text { text: root.update_phase; color: #263b55; font-size: 13px; }
