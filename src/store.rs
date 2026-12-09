@@ -3,8 +3,15 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+#[derive(Clone, Debug, Default)]
+struct GroupDraft { members: Vec<String> }
+
 #[derive(Clone)]
-pub struct AppStore { config: Arc<Mutex<AppConfig>>, path: Arc<PathBuf> }
+pub struct AppStore {
+    config: Arc<Mutex<AppConfig>>,
+    path: Arc<PathBuf>,
+    group_draft: Arc<Mutex<Option<GroupDraft>>>,
+}
 
 impl AppStore {
     pub fn load_default() -> Self {
@@ -12,7 +19,7 @@ impl AppStore {
         let path = home.join(".velux-control-config.json");
         let config = fs::read_to_string(&path).ok()
             .and_then(|s| serde_json::from_str::<AppConfig>(&s).ok()).unwrap_or_default();
-        Self { config: Arc::new(Mutex::new(config)), path: Arc::new(path) }
+        Self { config: Arc::new(Mutex::new(config)), path: Arc::new(path), group_draft: Arc::new(Mutex::new(None)) }
     }
     fn save_locked(&self, cfg: &AppConfig) {
         if let Some(parent) = self.path.parent() { let _ = fs::create_dir_all(parent); }
@@ -107,6 +114,79 @@ impl AppStore {
             let copy = cfg.clone(); self.save_locked(&copy);
         }
     }
+    pub fn begin_group_draft(&self) {
+        if let Ok(mut draft) = self.group_draft.lock() {
+            *draft = Some(GroupDraft::default());
+        }
+    }
+
+    pub fn cancel_group_draft(&self) {
+        if let Ok(mut draft) = self.group_draft.lock() {
+            *draft = None;
+        }
+    }
+
+    pub fn draft_group_members(&self) -> Vec<String> {
+        self.group_draft.lock().ok()
+            .and_then(|draft| draft.as_ref().map(|d| d.members.clone()))
+            .unwrap_or_default()
+    }
+
+    pub fn toggle_draft_group_member(&self, blind_name: &str) -> Result<(), String> {
+        let exists = self.config.lock()
+            .map_err(|_| "Kunne ikke åbne den lokale konfiguration.".to_string())?
+            .blinds.iter().any(|blind| blind.name == blind_name);
+        if !exists {
+            return Err(format!("Gardinet '{blind_name}' findes ikke."));
+        }
+
+        let mut draft = self.group_draft.lock()
+            .map_err(|_| "Kunne ikke åbne gruppekladde.".to_string())?;
+        let draft = draft.get_or_insert_with(GroupDraft::default);
+        if let Some(index) = draft.members.iter().position(|member| member == blind_name) {
+            draft.members.remove(index);
+        } else {
+            draft.members.push(blind_name.to_string());
+        }
+        Ok(())
+    }
+
+    pub fn create_group_from_draft(&self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Skriv et gruppenavn først.".into());
+        }
+
+        let members = self.draft_group_members();
+        let mut cfg = self.config.lock()
+            .map_err(|_| "Kunne ikke åbne den lokale konfiguration.".to_string())?;
+        if cfg.groups.iter().any(|group| group.name.eq_ignore_ascii_case(name)) {
+            return Err(format!("Gruppen '{name}' findes allerede."));
+        }
+        for member in &members {
+            if !cfg.blinds.iter().any(|blind| &blind.name == member) {
+                return Err(format!("Gardinet '{member}' findes ikke længere."));
+            }
+        }
+
+        // Keep the existing one-group-per-blind rule and update both sides of
+        // the relationship before saving the group.
+        for group in &mut cfg.groups {
+            group.members.retain(|member| !members.iter().any(|selected| selected == member));
+        }
+        for blind in &mut cfg.blinds {
+            if members.iter().any(|selected| selected == &blind.name) {
+                blind.group = Some(name.to_string());
+            }
+        }
+        cfg.groups.push(BlindGroup { name: name.to_string(), members });
+        let copy = cfg.clone();
+        self.save_locked(&copy);
+        drop(cfg);
+        self.cancel_group_draft();
+        Ok(())
+    }
+
     pub fn add_group(&self, name: &str) -> Result<(), String> {
         let name = name.trim();
         if name.is_empty() {
