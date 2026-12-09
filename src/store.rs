@@ -34,7 +34,7 @@ impl AppStore {
         if let Ok(mut cfg) = self.config.lock() {
             if cfg.blinds.iter().any(|b| b.name == name) { return; }
             cfg.blinds.push(Blind { name: name.into(), host: host.into(), port, position: 0,
-                last_action: "Ikke tilsluttet".into(), group: None, cover_key: None, cover_object_id: None });
+                last_action: "Ikke tilsluttet".into(), group: None, cover_key: None, cover_object_id: None, icon: "▤".into() });
             let copy = cfg.clone(); self.save_locked(&copy);
         }
     }
@@ -59,7 +59,7 @@ impl AppStore {
                 }
                 cfg.blinds.push(Blind { name: candidate, host: host.into(), port, position: 0,
                     last_action: "Fundet på ESP32".into(), group: None,
-                    cover_key: Some(key), cover_object_id: Some(object_id.into()) });
+                    cover_key: Some(key), cover_object_id: Some(object_id.into()), icon: "▤".into() });
             }
             let copy = cfg.clone(); self.save_locked(&copy);
         }
@@ -101,6 +101,19 @@ impl AppStore {
             }
             let copy = cfg.clone(); self.save_locked(&copy);
         }
+    }
+    pub fn set_blind_icon(&self, name: &str, icon: &str) -> Result<(), String> {
+        const ALLOWED: &[&str] = &["▤", "▥", "▦", "☀", "◐", "⌂"];
+        if !ALLOWED.contains(&icon) { return Err("Ikonet understøttes ikke.".into()); }
+        let mut cfg = self.config.lock().map_err(|_| "Kunne ikke åbne konfigurationen.".to_string())?;
+        let blind = cfg.blinds.iter_mut().find(|b| b.name == name).ok_or("Gardinet blev ikke fundet.")?;
+        blind.icon = icon.into();
+        let copy = cfg.clone();
+        self.save_locked(&copy);
+        Ok(())
+    }
+    pub fn group(&self, name: &str) -> Option<BlindGroup> {
+        self.config.lock().ok()?.groups.iter().find(|g| g.name == name).cloned()
     }
     pub fn set_cached_position(&self, name: &str, position: u8) {
         if let Ok(mut cfg) = self.config.lock() {
