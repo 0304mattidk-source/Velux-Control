@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="velux_open_all"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_open_short"
+        android:shortcutLongLabel="@string/shortcut_open_long">
+        <intent
+            android:action="dk.veluxcontrol.action.OPEN_ALL"
+            android:targetPackage="dk.veluxcontrol.app"
+            android:targetClass="android.app.NativeActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="velux_stop_all"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_stop_short"
+        android:shortcutLongLabel="@string/shortcut_stop_long">
+        <intent
+            android:action="dk.veluxcontrol.action.STOP_ALL"
+            android:targetPackage="dk.veluxcontrol.app"
+            android:targetClass="android.app.NativeActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="velux_close_all"
+        android:enabled="true"
+        android:shortcutShortLabel="@string/shortcut_close_short"
+        android:shortcutLongLabel="@string/shortcut_close_long">
+        <intent
+            android:action="dk.veluxcontrol.action.CLOSE_ALL"
+            android:targetPackage="dk.veluxcontrol.app"
+            android:targetClass="android.app.NativeActivity" />
+    </shortcut>
+</shortcuts>
