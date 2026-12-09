@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_open_short">Åbn gardiner</string>
+    <string name="shortcut_open_long">Åbn alle Velux-gardiner</string>
+    <string name="shortcut_stop_short">Stop gardiner</string>
+    <string name="shortcut_stop_long">Stop alle Velux-gardiner</string>
+    <string name="shortcut_close_short">Luk gardiner</string>
+    <string name="shortcut_close_long">Luk alle Velux-gardiner</string>
+</resources>
