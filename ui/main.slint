@@ -582,15 +582,15 @@ export component MainWindow inherits Window {
                 Image { source: @image-url("icons/house.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 0; } }
             }
-            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 1 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 24px) / 4; height: 46px; border-radius: 23px; background: root.page == 1 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/layers.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 1; } }
             }
-            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 2 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 24px) / 4; height: 46px; border-radius: 23px; background: root.page == 2 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/cpu.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 2; } }
             }
-            Rectangle { width: (parent.width - 56px) / 4; height: 46px; border-radius: 23px; background: root.page == 3 ? #e4edf7 : #ffffff00;
+            Rectangle { width: (parent.width - 24px) / 4; height: 46px; border-radius: 23px; background: root.page == 3 ? #e4edf7 : #ffffff00;
                 Image { source: @image-url("icons/settings.svg"); width: 21px; height: 21px; x: (parent.width - 21px) / 2; y: 12px; }
                 TouchArea { clicked => { root.page = 3; } }
             }
