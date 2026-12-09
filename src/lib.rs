@@ -226,6 +226,8 @@ fn run_app(platform_app: Option<PlatformApp>) {
                             ui.set_latest_version(release.version.into());
                             ui.set_release_notes(release.notes.into());
                             ui.set_download_url(release.apk_url.into());
+                            ui.set_update_download_started(false);
+                            ui.set_update_installing(false);
                             ui.set_show_update_popup(true);
                         }
                         Ok(None) => {
