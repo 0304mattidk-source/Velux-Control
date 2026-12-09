@@ -107,12 +107,20 @@ impl AppStore {
             let copy = cfg.clone(); self.save_locked(&copy);
         }
     }
-    pub fn add_group(&self, name: &str) {
-        let name = name.trim(); if name.is_empty() { return; }
-        if let Ok(mut cfg) = self.config.lock() {
-            if !cfg.groups.iter().any(|g| g.name == name) { cfg.groups.push(BlindGroup { name: name.into(), members: vec![] }); }
-            let copy = cfg.clone(); self.save_locked(&copy);
+    pub fn add_group(&self, name: &str) -> Result<(), String> {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err("Skriv et gruppenavn først.".into());
         }
+        let mut cfg = self.config.lock()
+            .map_err(|_| "Kunne ikke åbne den lokale konfiguration.".to_string())?;
+        if cfg.groups.iter().any(|g| g.name.eq_ignore_ascii_case(name)) {
+            return Err(format!("Gruppen '{name}' findes allerede."));
+        }
+        cfg.groups.push(BlindGroup { name: name.into(), members: vec![] });
+        let copy = cfg.clone();
+        self.save_locked(&copy);
+        Ok(())
     }
     pub fn delete_group(&self, name: &str) {
         if let Ok(mut cfg) = self.config.lock() {
@@ -124,10 +132,19 @@ impl AppStore {
     pub fn add_to_group(&self, blind_name: &str, group_name: &str) -> Result<(), String> {
         let mut cfg = self.config.lock().map_err(|_| "Kunne ikke åbne lokal konfiguration".to_string())?;
         if !cfg.blinds.iter().any(|b| b.name == blind_name) { return Err(format!("Gardinet '{blind_name}' findes ikke")); }
-        let group = cfg.groups.iter_mut().find(|g| g.name == group_name)
-            .ok_or_else(|| format!("Gruppen '{group_name}' findes ikke"))?;
-        if !group.members.iter().any(|m| m == blind_name) { group.members.push(blind_name.into()); }
-        if let Some(b) = cfg.blinds.iter_mut().find(|b| b.name == blind_name) { b.group = Some(group_name.into()); }
+        if !cfg.groups.iter().any(|g| g.name == group_name) {
+            return Err(format!("Gruppen '{group_name}' findes ikke"));
+        }
+        // A blind can belong to only one group. Remove stale membership first.
+        for group in &mut cfg.groups {
+            group.members.retain(|member| member != blind_name);
+        }
+        if let Some(group) = cfg.groups.iter_mut().find(|g| g.name == group_name) {
+            group.members.push(blind_name.into());
+        }
+        if let Some(b) = cfg.blinds.iter_mut().find(|b| b.name == blind_name) {
+            b.group = Some(group_name.into());
+        }
         let copy = cfg.clone(); self.save_locked(&copy); Ok(())
     }
     pub fn move_blind(&self, name: &str, direction: i32) {
