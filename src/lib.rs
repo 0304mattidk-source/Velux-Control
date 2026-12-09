@@ -18,9 +18,15 @@ fn android_main(app: slint::android::AndroidApp) {
 pub fn run_preview() { run_app(None); }
 
 fn refresh_ui(ui: &MainWindow, store: &store::AppStore) {
-    let blinds = store.blinds().into_iter().map(|b| BlindItem {
-        name: b.name.into(), host: b.host.into(), position: b.position as i32,
-        group_name: b.group.unwrap_or_default().into(), linked: b.cover_key.is_some(),
+    let selected_members = store.draft_group_members();
+    let blinds = store.blinds().into_iter().map(|b| {
+        let selected = selected_members.iter().any(|member| member == &b.name);
+        BlindItem {
+            name: b.name.into(), host: b.host.into(), position: b.position as i32,
+            group_name: b.group.unwrap_or_default().into(),
+            linked: b.cover_key.is_some(),
+            selected,
+        }
     }).collect::<Vec<_>>();
     ui.set_blinds(Rc::new(slint::VecModel::from(blinds)).into());
     let groups = store.groups().into_iter().map(|g| {
@@ -106,12 +112,12 @@ fn run_app(platform_app: Option<PlatformApp>) {
     ui.on_delete_blind(move |name| { s.delete_blind(name.as_str()); if let Some(ui) = w.upgrade() { refresh_ui(&ui, &s); } });
     let s = store.clone(); let w = ui.as_weak();
     ui.on_create_group(move |name| {
-        let result = s.add_group(name.as_str());
+        let result = s.create_group_from_draft(name.as_str());
         if let Some(ui) = w.upgrade() {
             match result {
                 Ok(()) => {
                     ui.set_group_action_success(true);
-                    ui.set_group_action_status("Gruppen er oprettet. Du kan nu vælge gardiner.".into());
+                    ui.set_group_action_status("Gruppen er oprettet med de valgte gardiner.".into());
                 }
                 Err(error) => {
                     ui.set_group_action_success(false);
@@ -121,6 +127,34 @@ fn run_app(platform_app: Option<PlatformApp>) {
             refresh_ui(&ui, &s);
         }
     });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_begin_group_draft(move || {
+        s.begin_group_draft();
+        if let Some(ui) = w.upgrade() {
+            ui.set_group_action_success(false);
+            ui.set_group_action_status("Vælg de gardiner, der skal med i gruppen.".into());
+            refresh_ui(&ui, &s);
+        }
+    });
+    let s = store.clone(); let w = ui.as_weak();
+    ui.on_toggle_draft_group_member(move |blind| {
+        let result = s.toggle_draft_group_member(blind.as_str());
+        if let Some(ui) = w.upgrade() {
+            match result {
+                Ok(()) => {
+                    ui.set_group_action_success(true);
+                    ui.set_group_action_status("Valget er opdateret.".into());
+                }
+                Err(error) => {
+                    ui.set_group_action_success(false);
+                    ui.set_group_action_status(error.into());
+                }
+            }
+            refresh_ui(&ui, &s);
+        }
+    });
+    let s = store.clone();
+    ui.on_cancel_group_draft(move || { s.cancel_group_draft(); });
     let s = store.clone(); let w = ui.as_weak();
     ui.on_add_group_member(move |blind, group| {
         let result = s.add_to_group(blind.as_str(), group.as_str());
