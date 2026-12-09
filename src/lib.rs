@@ -54,7 +54,6 @@ fn run_app(platform_app: Option<PlatformApp>) {
     let generation_position = slider_generation.clone();
     ui.on_set_position(move |name, percent| {
         let position = percent.clamp(0, 100) as u8;
-        store_position.set_cached_position(name.as_str(), position);
         let blind = match store_position.blind(name.as_str()) { Some(b) => b, None => return };
         let key = match blind.cover_key {
             Some(k) => k,
