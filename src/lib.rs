@@ -326,6 +326,102 @@ fn run_app(platform_app: Option<PlatformApp>) {
     ui.run().expect("Slint event loop failed");
 }
 
+#[cfg(target_os = "android")]
+fn enqueue_android_apk_download(
+    app: &slint::android::AndroidApp,
+    url: &str,
+) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::JavaVM;
+
+    let vm = unsafe { JavaVM::from_raw(app.vm_as_ptr().cast()) }
+        .map_err(|error| format!("Kunne ikke tilgå Android JVM: {error}"))?;
+
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // AndroidApp owns this global reference for the lifetime of the app.
+        let activity = unsafe { JObject::from_raw(app.activity_as_ptr() as jni::sys::jobject) };
+
+        let url_string = env.new_string(url)?;
+        let url_object = JObject::from(url_string);
+        let uri = env
+            .call_static_method(
+                "android/net/Uri",
+                "parse",
+                "(Ljava/lang/String;)Landroid/net/Uri;",
+                &[JValue::Object(&url_object)],
+            )?
+            .l()?;
+
+        let request = env.new_object(
+            "android/app/DownloadManager$Request",
+            "(Landroid/net/Uri;)V",
+            &[JValue::Object(&uri)],
+        )?;
+
+        let title = JObject::from(env.new_string("Velux Control-opdatering")?);
+        env.call_method(
+            &request,
+            "setTitle",
+            "(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;",
+            &[JValue::Object(&title)],
+        )?;
+
+        let description = JObject::from(env.new_string("Henter den nyeste Velux Control APK")?);
+        env.call_method(
+            &request,
+            "setDescription",
+            "(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;",
+            &[JValue::Object(&description)],
+        )?;
+
+        let mime = JObject::from(env.new_string("application/vnd.android.package-archive")?);
+        env.call_method(
+            &request,
+            "setMimeType",
+            "(Ljava/lang/String;)Landroid/app/DownloadManager$Request;",
+            &[JValue::Object(&mime)],
+        )?;
+
+        let downloads = JObject::from(env.new_string("Download")?);
+        let filename = JObject::from(env.new_string("Velux-Control-update.apk")?);
+        env.call_method(
+            &request,
+            "setDestinationInExternalPublicDir",
+            "(Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;",
+            &[JValue::Object(&downloads), JValue::Object(&filename)],
+        )?;
+
+        // VISIBILITY_VISIBLE_NOTIFY_COMPLETED
+        env.call_method(
+            &request,
+            "setNotificationVisibility",
+            "(I)Landroid/app/DownloadManager$Request;",
+            &[JValue::Int(1)],
+        )?;
+
+        let service = JObject::from(env.new_string("download")?);
+        let manager = env
+            .call_method(
+                &activity,
+                "getSystemService",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                &[JValue::Object(&service)],
+            )?
+            .l()?;
+
+        env.call_method(
+            &manager,
+            "enqueue",
+            "(Landroid/app/DownloadManager$Request;)J",
+            &[JValue::Object(&request)],
+        )?;
+        Ok(())
+    })
+    .map_err(|error| format!("Android kunne ikke starte APK-download: {error}"))?;
+
+    Ok(())
+}
+
 fn app_version() -> String { option_env!("VELUX_APP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).to_string() }
 
 #[derive(Debug)]
