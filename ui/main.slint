@@ -175,8 +175,8 @@ export component MainWindow inherits Window {
         content-width: self.width; content-height: 1800px; interactive: true;
         VerticalLayout { width: root.width; height: 1800px;
             padding: 14px; spacing: 13px;
-            Text { text: "Gardiner"; color: #273951; font-size: 15px; font-weight: 700; }
-            if root.blinds.length == 0 : Text { text: "Ingen gardiner endnu. Find ESPHome-gardiner under Indstillinger, eller tilføj et gardin under Enheder."; color: #7d8ba0; wrap: word-wrap; }
+            Text { text: "Gardiner (" + root.blinds.length + ")"; color: #273951; font-size: 15px; font-weight: 700; }
+            if root.blinds.length == 0 : Text { width: parent.width - 28px; text: "Ingen gardiner endnu. Søg efter gardiner på ESP32 under Enheder."; color: #7d8ba0; wrap: word-wrap; }
             for blind in root.blinds : BlindTile {
                 width: parent.width - 28px; height: 310px; blind_name: blind.name; position: blind.position; group_name: blind.group_name; linked: blind.linked;
                 position_changed(value) => { root.set_position(blind.name, value); }
@@ -213,7 +213,7 @@ export component MainWindow inherits Window {
     if root.page == 2 : Flickable {
         x: 0px; y: root.safe-area-insets.top + 100px; width: parent.width; height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width; content-height: 1800px; interactive: true;
-        VerticalLayout { height: 1800px; padding: 18px; spacing: 12px;
+        VerticalLayout { width: root.width; height: 1800px; padding: 18px; spacing: 12px;
             Text { text: "Gardiner"; color: #273951; font-size: 20px; font-weight: 700; }
             Text { text: "Alle cover-enheder, som findes på din ESP32, tilføjes automatisk. Du kan bagefter ændre navn eller fjerne dem."; color: #78889d; font-size: 13px; wrap: word-wrap; }
             VCButton { width: parent.width - 36px; label: "Søg efter gardiner på ESP32"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
