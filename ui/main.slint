@@ -51,7 +51,7 @@ component VCTextField inherits Rectangle {
     }
 }
 
-export struct BlindItem { name: string, host: string, position: int, group_name: string, linked: bool, selected: bool }
+export struct BlindItem { name: string, host: string, position: int, group_name: string, linked: bool, selected: bool, icon: string }
 export struct GroupItem { name: string, members: string, member_count: int }
 export struct CoverItem { name: string, object_id: string, key: int, supports_position: bool, supports_stop: bool }
 
@@ -124,7 +124,7 @@ component GroupTile inherits Rectangle {
 }
 export component MainWindow inherits Window {
     title: "Velux Control"; preferred-width: 412px; preferred-height: 860px; background: #edf2f8;
-    callback set_position(string, int); callback open_blind(string); callback close_blind(string); callback stop_blind(string);
+    callback set_position(string, int); callback open_blind(string); callback close_blind(string); callback stop_blind(string);\n    callback control_group(string, int); callback set_blind_icon(string, string);
     callback add_blind(string, string, int); callback delete_blind(string); callback create_group(string);
     callback add_group_member(string, string); callback delete_group(string); callback test_connection(string, int);
     callback begin_group_draft(); callback toggle_draft_group_member(string); callback cancel_group_draft();
@@ -214,32 +214,22 @@ export component MainWindow inherits Window {
                     horizontal-alignment: right;
                 }
                 Rectangle {
-                    x: 14px; y: 72px; width: 104px; height: 144px;
-                    background: #e7edf5; border-radius: 15px;
-                    border-width: 1px; border-color: #d3dce8;
-                    Rectangle {
-                        x: 8px; y: 8px; width: parent.width - 16px; height: parent.height - 16px;
-                        background: #f9fbff; border-radius: 9px;
-                        Rectangle {
-                            x: 0px; y: 0px; width: parent.width;
-                            height: parent.height * (100 - blind.position) / 100;
-                            background: #9eafc4; border-radius: 8px;
-                        }
-                        Rectangle { x: 0px; y: parent.height - 7px; width: parent.width; height: 7px; background: #6d819b; border-radius: 3px; }
-                    }
+                    x: 14px; y: 88px; width: 66px; height: 66px;
+                    background: #eaf0f7; border-radius: 18px;
+                    Text { text: blind.icon; color: #42658c; font-size: 34px; horizontal-alignment: center; vertical-alignment: center; }
                 }
-                Text { x: 128px; y: 72px; text: "ÅBN"; color: #8390a3; font-size: 9px; }
+                Text { x: 88px; y: 76px; text: "ÅBN"; color: #8390a3; font-size: 9px; }
                 Slider {
-                    x: 126px; y: 94px; width: 30px; height: 106px;
+                    x: 86px; y: 94px; width: 30px; height: 96px;
                     orientation: vertical; minimum: 0; maximum: 100; value: blind.position;
                     changed(value) => { root.set_position(blind.name, round(value)); }
                 }
-                Text { x: 128px; y: 202px; text: "LUK"; color: #8390a3; font-size: 9px; }
+                Text { x: 88px; y: 192px; text: "LUK"; color: #8390a3; font-size: 9px; }
                 VerticalLayout {
-                    x: 166px; y: 75px; width: parent.width - 180px; height: 142px; spacing: 8px;
-                    VCButton { width: parent.width; height: 42px; label: "Åbn"; primary: true; clicked => { root.open_blind(blind.name); } }
-                    VCButton { width: parent.width; height: 42px; label: "Stop"; clicked => { root.stop_blind(blind.name); } }
-                    VCButton { width: parent.width; height: 42px; label: "Luk"; clicked => { root.close_blind(blind.name); } }
+                    x: 132px; y: 80px; width: parent.width - 146px; height: 126px; spacing: 6px;
+                    VCButton { width: parent.width; height: 36px; label: "Åbn"; primary: true; clicked => { root.open_blind(blind.name); } }
+                    VCButton { width: parent.width; height: 36px; label: "Stop"; clicked => { root.stop_blind(blind.name); } }
+                    VCButton { width: parent.width; height: 36px; label: "Luk"; clicked => { root.close_blind(blind.name); } }
                 }
             }
         }
@@ -250,7 +240,7 @@ export component MainWindow inherits Window {
         width: parent.width;
         height: parent.height - root.safe-area-insets.top - root.safe-area-insets.bottom - 188px;
         content-width: self.width;
-        content-height: 360px + root.groups.length * 120px;
+        content-height: 360px + root.groups.length * 170px;
         interactive: true;
         VerticalLayout {
             width: root.width;
@@ -272,19 +262,23 @@ export component MainWindow inherits Window {
             }
             for group in root.groups : Rectangle {
                 width: root.width - 36px;
-                height: 104px;
+                height: 148px;
                 background: #ffffff;
                 border-radius: 20px;
                 border-width: 1px;
                 border-color: #e2eaf3;
-                Text { x: 14px; y: 10px; width: parent.width - 28px; height: 22px; text: group.name; color: #23344b; font-size: 16px; font-weight: 700; }
-                Text { x: 14px; y: 34px; width: parent.width - 28px; height: 18px; text: group.member_count + " gardiner · " + group.members; color: #718198; font-size: 10px; overflow: elide; }
+                Text { x: 14px; y: 9px; width: parent.width - 28px; height: 22px; text: group.name; color: #23344b; font-size: 16px; font-weight: 700; }
+                Text { x: 14px; y: 32px; width: parent.width - 28px; height: 18px; text: group.member_count + " gardiner · " + group.members; color: #718198; font-size: 10px; overflow: elide; }
                 HorizontalLayout {
-                    x: 10px; y: 62px; width: parent.width - 20px; height: 32px; spacing: 5px;
-                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↑"; clicked => { root.move_group(group.name, -1); } }
-                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "↓"; clicked => { root.move_group(group.name, 1); } }
-                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Rediger"; primary: true; clicked => { root.editing_group_name = group.name; root.new_group_name = group.name; root.show_group_editor = true; } }
-                    VCButton { width: (parent.width - 15px) / 4; height: 32px; label: "Slet"; danger: true; clicked => { root.delete_group(group.name); } }
+                    x: 10px; y: 56px; width: parent.width - 20px; height: 36px; spacing: 6px;
+                    VCButton { width: (parent.width - 12px) / 3; height: 36px; label: "Åbn"; primary: true; clicked => { root.control_group(group.name, 0); } }
+                    VCButton { width: (parent.width - 12px) / 3; height: 36px; label: "Stop"; clicked => { root.control_group(group.name, 1); } }
+                    VCButton { width: (parent.width - 12px) / 3; height: 36px; label: "Luk"; clicked => { root.control_group(group.name, 2); } }
+                }
+                HorizontalLayout {
+                    x: 10px; y: 100px; width: parent.width - 20px; height: 34px; spacing: 6px;
+                    VCButton { width: (parent.width - 6px) / 2; height: 34px; label: "Rediger"; clicked => { root.editing_group_name = group.name; root.new_group_name = group.name; root.show_group_editor = true; } }
+                    VCButton { width: (parent.width - 6px) / 2; height: 34px; label: "Slet"; danger: true; clicked => { root.delete_group(group.name); } }
                 }
             }
         }
@@ -297,11 +291,20 @@ export component MainWindow inherits Window {
             Text { text: "Alle cover-enheder, som findes på din ESP32, tilføjes automatisk. Du kan bagefter ændre navn eller fjerne dem."; color: #78889d; font-size: 13px; wrap: word-wrap; }
             VCButton { width: parent.width - 36px; label: "Søg efter gardiner på ESP32"; primary: true; clicked => { root.discover_covers(root.esp_host, 6053); } }
             for blind in root.blinds : Rectangle {
-                width: parent.width - 36px; height: 78px; background: #ffffffc9; border-radius: 18px;
+                width: parent.width - 36px; height: 132px; background: #ffffffc9; border-radius: 18px;
                 Text { x: 14px; y: 10px; width: parent.width - 170px; text: blind.name; color: #273951; font-size: 14px; font-weight: 700; overflow: elide; }
-                Text { x: 14px; y: 36px; width: parent.width - 170px; text: blind.linked ? "Forbundet · " + blind.host : "Ikke tilknyttet"; color: #8390a2; font-size: 11px; overflow: elide; }
-                VCButton { x: parent.width - 156px; y: 21px; width: 68px; height: 36px; label: "Omdøb"; clicked => { root.rename_old_name = blind.name; root.new_blind_name = blind.name; root.show_rename_dialog = true; } }
-                VCButton { x: parent.width - 80px; y: 21px; width: 68px; height: 36px; label: "Slet"; danger: true; compact: true; clicked => { root.delete_blind(blind.name); } }
+                Text { x: 14px; y: 34px; width: parent.width - 170px; text: blind.linked ? "Forbundet · " + blind.host : "Ikke tilknyttet"; color: #8390a2; font-size: 11px; overflow: elide; }
+                VCButton { x: parent.width - 156px; y: 12px; width: 68px; height: 34px; label: "Omdøb"; clicked => { root.rename_old_name = blind.name; root.new_blind_name = blind.name; root.show_rename_dialog = true; } }
+                VCButton { x: parent.width - 80px; y: 12px; width: 68px; height: 34px; label: "Slet"; danger: true; compact: true; clicked => { root.delete_blind(blind.name); } }
+                Text { x: 14px; y: 76px; text: "Ikon"; color: #718198; font-size: 11px; vertical-alignment: center; }
+                HorizontalLayout {
+                    x: 60px; y: 66px; width: parent.width - 74px; height: 48px; spacing: 7px;
+                    for choice in ["▤", "▥", "▦", "☀", "◐", "⌂"] : VCButton {
+                        width: (parent.width - 35px) / 6; height: 42px; label: choice; compact: true;
+                        primary: blind.icon == choice;
+                        clicked => { root.set_blind_icon(blind.name, choice); }
+                    }
+                }
             }
             if root.blinds.length == 0 : Text { text: "Ingen gardiner fundet endnu. Brug søgeknappen ovenfor."; color: #8390a2; }
         }
